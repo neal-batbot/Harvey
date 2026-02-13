@@ -4,6 +4,7 @@ import crypto from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { createHTTPHandler } from "@trpc/server/adapters/standalone"
+import superjson from "superjson"
 import { getCoreService } from "../../../../packages/core-service/src"
 import { mapClaudeChunkToStreamEvent } from "../../../../packages/protocol/src"
 import {
@@ -87,6 +88,11 @@ function getContentType(filePath: string): string {
 function getWebDesktopApiShim() {
   return `<script>
   (function () {
+    // #region agent log
+    try {
+      fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'web-shim:load',message:'web shim loaded',data:{href: window.location.href},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H0'})}).catch(()=>{});
+    } catch {}
+    // #endregion agent log
     const listeners = new Map();
     function addListener(name, handler) {
       if (!listeners.has(name)) listeners.set(name, new Set());
@@ -297,6 +303,19 @@ function createHarveyServer() {
   const trpcHandler = createHTTPHandler({
     basePath: "/api/trpc/",
     router: appRouter,
+    transformer: superjson,
+    responseMeta({ type }) {
+      if (type === "subscription") {
+        return {
+          headers: {
+            "cache-control": "no-cache",
+            connection: "keep-alive",
+            "x-accel-buffering": "no",
+          },
+        }
+      }
+      return {}
+    },
     createContext: () => ({
       getWindow: () => null,
     }),
@@ -323,6 +342,9 @@ function createHarveyServer() {
             },
           })
         }
+        // #region agent log
+        fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'openai-api.ts:/web/full',message:'serve web full',data:{path:requestUrl.pathname},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H0'})}).catch(()=>{});
+        // #endregion agent log
         res.setHeader("cache-control", "no-store")
         return writeHtml(res, html)
       }
@@ -338,6 +360,9 @@ function createHarveyServer() {
             },
           })
         }
+        // #region agent log
+        fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'openai-api.ts:/web/full/',message:'serve web full',data:{path:requestUrl.pathname},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H0'})}).catch(()=>{});
+        // #endregion agent log
         res.setHeader("cache-control", "no-store")
         return writeHtml(res, html)
       }
@@ -394,16 +419,7 @@ function createHarveyServer() {
         })
       }
 
-      if (requestUrl.pathname.startsWith("/api/trpc") && !useCoreService) {
-        return writeJson(res, 503, {
-          error: {
-            message:
-              "Core tRPC endpoint is disabled. Start with USE_CORE_SERVICE=true (bun run harvey:api:core:dev).",
-          },
-        })
-      }
-
-      if (useCoreService && requestUrl.pathname.startsWith("/api/trpc")) {
+      if (requestUrl.pathname.startsWith("/api/trpc")) {
         return trpcHandler(req, res)
       }
 
@@ -1126,11 +1142,17 @@ function createHarveyServer() {
 
 export function startHarveyApiServer(port: number) {
   const server = createHarveyServer()
+  let resolvedPort = port
   server.listen(port, () => {
-    console.log(`[Harvey API] listening on http://localhost:${port}`)
+    const address = server.address()
+    if (address && typeof address === "object") {
+      resolvedPort = address.port
+    }
+    console.log(`[Harvey API] listening on http://localhost:${resolvedPort}`)
   })
 
   return {
+    getPort: () => resolvedPort,
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((error) => {

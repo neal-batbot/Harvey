@@ -38,22 +38,27 @@ function sendWorktreeSetupFailure(
   windowId: number | null,
   payload: WorktreeSetupFailurePayload,
 ): void {
+  if (typeof BrowserWindow === "undefined") return
   const targets: BrowserWindow[] = []
 
-  if (windowId !== null) {
-    const window = BrowserWindow.fromId(windowId)
-    if (window && !window.isDestroyed()) {
-      targets.push(window)
+  try {
+    if (windowId !== null) {
+      const window = BrowserWindow.fromId(windowId)
+      if (window && !window.isDestroyed()) {
+        targets.push(window)
+      }
     }
-  }
 
-  if (targets.length === 0) {
-    targets.push(...BrowserWindow.getAllWindows())
-  }
+    if (targets.length === 0) {
+      targets.push(...BrowserWindow.getAllWindows())
+    }
 
-  for (const window of targets) {
-    if (window.isDestroyed()) continue
-    window.webContents.send("worktree:setup-failed", payload)
+    for (const window of targets) {
+      if (window.isDestroyed()) continue
+      window.webContents.send("worktree:setup-failed", payload)
+    }
+  } catch (error) {
+    console.warn("[chats] Failed to notify window:", error)
   }
 }
 

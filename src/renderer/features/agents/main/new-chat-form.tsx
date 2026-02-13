@@ -29,6 +29,7 @@ import {
   PopoverTrigger,
 } from "../../../components/ui/popover"
 import { cn } from "../../../lib/utils"
+import { isDesktopApp } from "../../../lib/utils/platform"
 import {
   agentsDebugModeAtom,
   justCreatedIdsAtom,
@@ -183,6 +184,7 @@ export function NewChatForm({
   const setChatSourceMode = useSetAtom(chatSourceModeAtom)
   const [selectedDraftId, setSelectedDraftId] = useAtom(selectedDraftIdAtom)
   const [sidebarOpen, setSidebarOpen] = useAtom(agentsSidebarOpenAtom)
+  const isWebMode = !isDesktopApp()
 
   // Current draft ID being edited (generated when user starts typing in empty form)
   const currentDraftIdRef = useRef<string | null>(null)
@@ -250,14 +252,23 @@ export function NewChatForm({
     }
   })
 
+  // Force worktree off in web mode (no worktree support)
+  useEffect(() => {
+    if (isWebMode && workMode === "worktree") {
+      setWorkMode("local")
+    }
+  }, [isWebMode, workMode, setWorkMode])
+
+  const shouldUseWorktree = !isWebMode && workMode === "worktree"
+
   // Check if project has worktree config
   const { data: worktreeConfigData } = trpc.worktreeConfig.get.useQuery(
     { projectId: validatedProject?.id ?? "" },
-    { enabled: !!validatedProject?.id && workMode === "worktree" && !worktreeBannerDismissed },
+    { enabled: !!validatedProject?.id && shouldUseWorktree && !worktreeBannerDismissed },
   )
 
   const showWorktreeBanner =
-    workMode === "worktree" &&
+    shouldUseWorktree &&
     validatedProject &&
     !worktreeBannerDismissed &&
     worktreeConfigData &&
@@ -987,6 +998,12 @@ export function NewChatForm({
     const hasFiles = files.filter((f) => !f.isLoading).length > 0
     const hasPastedTexts = pastedTexts.length > 0
 
+    if (isWebMode && !hasCustomClaudeConfig) {
+      toast.error("Web 模式需要先配置自定义模型后才能发送消息。")
+      setSettingsDialogOpen(true)
+      return
+    }
+
     if ((!hasText && !hasImages && !hasFiles && !hasPastedTexts) || !selectedProject) {
       return
     }
@@ -1090,11 +1107,9 @@ export function NewChatForm({
       projectId: selectedProject.id,
       name: message.trim().slice(0, 50), // Use first 50 chars as chat name
       initialMessageParts: parts.length > 0 ? parts : undefined,
-      baseBranch:
-        workMode === "worktree" ? selectedBranch || undefined : undefined,
-      branchType:
-        workMode === "worktree" ? selectedBranchType : undefined,
-      useWorktree: workMode === "worktree",
+      baseBranch: shouldUseWorktree ? selectedBranch || undefined : undefined,
+      branchType: shouldUseWorktree ? selectedBranchType : undefined,
+      useWorktree: shouldUseWorktree,
       mode: agentMode,
     })
     // Editor, images, files, and pasted texts are cleared in onSuccess callback
@@ -1106,6 +1121,7 @@ export function NewChatForm({
     selectedBranch,
     selectedBranchType,
     workMode,
+    shouldUseWorktree,
     images,
     files,
     pastedTexts,
@@ -1908,7 +1924,7 @@ export function NewChatForm({
                   <ProjectSelector />
 
                   {/* Work mode selector - between project and branch */}
-                  {validatedProject && (
+                  {validatedProject && !isWebMode && (
                     <WorkModeSelector
                       value={workMode}
                       onChange={setWorkMode}
@@ -1917,7 +1933,7 @@ export function NewChatForm({
                   )}
 
                   {/* Branch selector - only visible when worktree mode is selected */}
-                  {validatedProject && workMode === "worktree" && (
+                  {validatedProject && shouldUseWorktree && (
                     <Popover
                       open={branchPopoverOpen}
                       onOpenChange={(open) => {

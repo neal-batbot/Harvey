@@ -144,3 +144,47 @@
 3. 增加一个 e2e 冒烟测试（至少覆盖：进入 `/web/full` -> 新建会话 -> 发送消息 -> 收到首条响应）。
 4. 最后再做提交整理（功能提交、测试提交、日志能力提交分开）。
 
+
+## 6.1 Web 端全流程打通（2026-02-13）
+
+**开发阶段：Phase 1-4 完整实施**
+
+### Phase 1: Electron 模块安全性修复
+- `projects.ts` 中 `getRequestWindow` 增加 `typeof BrowserWindow === "undefined"` 检查
+- `openFolder` mutation 传递 `HARVEY_DEFAULT_PROJECT_PATH` 环境变量到 fallback 路径解析
+- 修复 API-only 模式下 Electron 模块引用导致的崩溃
+
+### Phase 2: Web 项目初始化与 Worktree 跳过
+- `new-chat-form.tsx` 中 Web 模式强制 `useWorktree=false`
+- `App.tsx` 增加 `openFolderAttempted` 状态防止 openFolder 返回 null 时的无限循环
+- Web 模式下未配置自定义模型时阻止发送消息，引导用户配置
+
+### Phase 3: tRPC HTTP/SSE 流式传输修复
+- `openai-api.ts` 中配置 `createHTTPHandler` 使用 `superjson` transformer
+- 移除对 `/api/trpc` 路径的条件阻断，确保 tRPC 始终可用
+- 修复 `startHarveyApiServer` 返回动态分配端口
+- `ipc-chat-transport.ts` 增加 15 秒首包超时检测，提示用户 SSE 未建立
+
+### Phase 4: Web 功能降级与 E2E 测试
+- `active-chat.tsx` 中根据 `canUseDesktopCapability` 条件渲染 Terminal、FileSearch、FileViewer 等桌面专有功能
+- 新增 `scripts/web-chat-smoke.mjs` E2E 测试脚本：
+  - 使用 `superjson` 进行 tRPC 序列化/反序列化
+  - 拆分 `trpcQuery` (GET) 和 `trpcMutation` (POST)
+  - 正确订阅 `claude.chat` SSE endpoint
+  - 验证消息持久化到数据库
+
+### 6.2 关键成功点
+
+1. **Zhipu API 集成成功**：从余额不足错误恢复，切换 API key 后正常工作
+2. **nextopenai 模型名称纠正**：从 `claude-sonnet-4-5-20250929-thinking` 修正为 `claude-sonnet-4-5-20250929`
+3. **tRPC 序列化问题解决**：全面使用 `superjson` 实现前后端数据类型一致性
+4. **SSE 流式传输调通**：正确配置 tRPC subscription 路径和参数编码
+5. **Debug 日志系统建立**：通过运行时埋点成功定位前后端交互问题
+6. **Web 端完整流程验证**：项目选择 → 创建会话 → 发送消息 → 接收流式响应全链路打通
+
+### 6.3 遗留技术债务
+
+- Debug 埋点代码仍在主分支（fetch logs in `ipc-chat-transport.ts`, `active-chat.tsx`, `openai-api.ts`, `trpc-runtime.ts`）
+- Web 端项目选择 fallback 逻辑依赖环境变量 `HARVEY_DEFAULT_PROJECT_PATH`，需要文档化
+- SSE 首包超时阈值（15 秒）需要根据实际网络情况调优
+

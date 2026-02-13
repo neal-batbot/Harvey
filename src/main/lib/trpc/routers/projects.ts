@@ -16,6 +16,18 @@ import { resolveOpenFolderFallbackPath } from "./open-folder-fallback"
 
 const execAsync = promisify(exec)
 
+function getRequestWindow(
+  ctx: { getWindow?: () => BrowserWindow | null } | undefined,
+): BrowserWindow | null {
+  if (typeof BrowserWindow === "undefined") return null
+  try {
+    return ctx?.getWindow?.() ?? BrowserWindow.getFocusedWindow() ?? null
+  } catch (error) {
+    console.warn("[Projects] Failed to resolve window:", error)
+    return null
+  }
+}
+
 export const projectsRouter = router({
   /**
    * Get launch directory from CLI args (consumed once)
@@ -47,7 +59,7 @@ export const projectsRouter = router({
    * Open folder picker and create project
    */
   openFolder: publicProcedure.mutation(async ({ ctx }) => {
-    const window = ctx.getWindow?.() ?? BrowserWindow.getFocusedWindow()
+    const window = getRequestWindow(ctx)
 
     // Ensure window is focused before showing dialog when available
     if (window && !window.isFocused()) {
@@ -61,8 +73,10 @@ export const projectsRouter = router({
 
     const launchDirectory = getLaunchDirectory()
     const cwd = process.cwd()
+    const defaultPath = process.env.HARVEY_DEFAULT_PROJECT_PATH || null
     const fallbackPath = resolveOpenFolderFallbackPath({
       hasWindow: !!window,
+      defaultPath,
       launchDirectory,
       cwd,
       exists: existsSync,
@@ -389,7 +403,7 @@ export const projectsRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const window = ctx.getWindow?.() ?? BrowserWindow.getFocusedWindow()
+      const window = getRequestWindow(ctx)
 
       if (!window) {
         return { success: false as const, reason: "no-window" as const }
@@ -477,7 +491,7 @@ export const projectsRouter = router({
   pickCloneDestination: publicProcedure
     .input(z.object({ suggestedName: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      const window = ctx.getWindow?.() ?? BrowserWindow.getFocusedWindow()
+      const window = getRequestWindow(ctx)
 
       if (!window) {
         return { success: false as const, reason: "no-window" as const }
@@ -515,7 +529,7 @@ export const projectsRouter = router({
   uploadIcon: publicProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      const window = ctx.getWindow?.() ?? BrowserWindow.getFocusedWindow()
+      const window = getRequestWindow(ctx)
       if (!window) return null
 
       if (!window.isFocused()) {

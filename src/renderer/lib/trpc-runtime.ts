@@ -27,9 +27,15 @@ function webFetch(input: RequestInfo | URL, init?: RequestInit) {
 
 export function createRuntimeLinks(): TRPCLink<AppRouter>[] {
   if (isDesktopApp() && !useCoreServiceTransport()) {
+    // #region agent log
+    fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'trpc-runtime.ts:createRuntimeLinks',message:'using IPC transport',data:{isDesktop:true},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H0'})}).catch(()=>{});
+    // #endregion agent log
     return [ipcLink({ transformer: superjson })]
   }
 
+  // #region agent log
+  fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'trpc-runtime.ts:createRuntimeLinks',message:'using HTTP transport',data:{isDesktop:false,url:getWebTrpcUrl()},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H0'})}).catch(()=>{});
+  // #endregion agent log
   return [
     splitLink({
       condition: (op) => op.type === "subscription",

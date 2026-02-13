@@ -199,6 +199,16 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
 
     return new ReadableStream({
       start: (controller) => {
+        // #region agent log
+        fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ipc-chat-transport.ts:start',message:'stream start',data:{subChatId:this.config.subChatId,chatId:this.config.chatId,cwd:this.config.cwd,projectPath:this.config.projectPath||null,hasCustomConfig:!!customConfig},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H1'})}).catch(()=>{});
+        // #endregion agent log
+        let firstChunkReceived = false
+        const firstChunkTimer = setTimeout(() => {
+          if (firstChunkReceived) return
+          console.warn(`[SD] R:TIMEOUT sub=${subId} n=${chunkCount} last=${lastChunkType}`)
+          toast.error("前端未收到流式数据（SSE 可能未建立）。请查看 Network /api/trpc/claude.chat")
+        }, 15000)
+
         const sub = trpcClient.claude.chat.subscribe(
           {
             subChatId: this.config.subChatId,
@@ -219,6 +229,13 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
           },
           {
             onData: (chunk: UIMessageChunk) => {
+              // #region agent log
+              fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ipc-chat-transport.ts:onData',message:'chunk received',data:{subChatId:this.config.subChatId,type:chunk.type},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H1'})}).catch(()=>{});
+              // #endregion agent log
+              if (!firstChunkReceived) {
+                firstChunkReceived = true
+                clearTimeout(firstChunkTimer)
+              }
               chunkCount++
               lastChunkType = chunk.type
               const streamEvent = mapClaudeChunkToStreamEvent(chunk)
@@ -451,6 +468,10 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
               }
             },
             onError: (err: Error) => {
+              // #region agent log
+              fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ipc-chat-transport.ts:onError',message:'stream error',data:{subChatId:this.config.subChatId,error:err.message},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H2'})}).catch(()=>{});
+              // #endregion agent log
+              clearTimeout(firstChunkTimer)
               console.log(`[SD] R:ERROR sub=${subId} n=${chunkCount} last=${lastChunkType} err=${err.message}`)
               // Track transport errors in Sentry
               Sentry.captureException(err, {
@@ -468,6 +489,10 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
               controller.error(err)
             },
             onComplete: () => {
+              // #region agent log
+              fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ipc-chat-transport.ts:onComplete',message:'stream complete',data:{subChatId:this.config.subChatId,lastChunkType},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H3'})}).catch(()=>{});
+              // #endregion agent log
+              clearTimeout(firstChunkTimer)
               console.log(`[SD] R:COMPLETE sub=${subId} n=${chunkCount} last=${lastChunkType}`)
               // Note: Don't clear pending questions here - let active-chat.tsx handle it
               // via the stream stop detection effect. Clearing here causes race conditions
@@ -483,6 +508,7 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
 
         // Handle abort
         options.abortSignal?.addEventListener("abort", () => {
+          clearTimeout(firstChunkTimer)
           console.log(`[SD] R:ABORT sub=${subId} n=${chunkCount} last=${lastChunkType}`)
           sub.unsubscribe()
           // trpcClient.claude.cancel.mutate({ subChatId: this.config.subChatId })

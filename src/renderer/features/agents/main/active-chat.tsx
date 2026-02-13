@@ -4596,6 +4596,8 @@ export function ChatView({
 
   // File search dialog (Cmd+P)
   const [fileSearchOpen, setFileSearchOpen] = useAtom(fileSearchDialogOpenAtom)
+  const canUseTerminal = canUseDesktopCapability("terminal")
+  const canUseFiles = canUseDesktopCapability("fileRead")
 
   // Details sidebar state (unified sidebar that combines all right sidebars)
   const isUnifiedSidebarEnabled = useAtomValue(unifiedSidebarEnabledAtom)
@@ -4644,6 +4646,7 @@ export function ChatView({
 
   // Keyboard shortcut: Cmd+J to toggle terminal
   useEffect(() => {
+    if (!canUseTerminal) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
         e.metaKey &&
@@ -4660,7 +4663,7 @@ export function ChatView({
 
     window.addEventListener("keydown", handleKeyDown, true)
     return () => window.removeEventListener("keydown", handleKeyDown, true)
-  }, [isTerminalSidebarOpen, setIsTerminalSidebarOpen])
+  }, [canUseTerminal, isTerminalSidebarOpen, setIsTerminalSidebarOpen])
 
   // Mutual exclusion: Details sidebar vs Plan/Terminal/Diff(side-peek) sidebars
   // When one opens, close the conflicting ones and remember for restoration
@@ -6021,6 +6024,9 @@ Make sure to preserve all functionality from both branches when resolving confli
       const chatSandboxUrl = chatSandboxId ? `https://3003-${chatSandboxId}.e2b.app` : null
       const isRemoteChat = !!(agentChat as any)?.isRemote || !!chatSandboxId
 
+      // #region agent log
+      fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'active-chat.tsx:getOrCreateChat',message:'transport selection',data:{subChatId:subChatId.slice(-8),isRemoteChat,chatSandboxId,hasWorktree:!!worktreePath},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H4'})}).catch(()=>{});
+      // #endregion agent log
       console.log("[getOrCreateChat] Transport selection", {
         subChatId: subChatId.slice(-8),
         isRemoteChat,
@@ -6729,7 +6735,7 @@ Make sure to preserve all functionality from both branches when resolving confli
     <FileOpenProvider onOpenFile={setFileViewerPath}>
     <TextSelectionProvider>
     {/* File Search Dialog (Cmd+P) */}
-    {worktreePath && (
+    {canUseFiles && worktreePath && (
       <FileSearchDialog
         open={fileSearchOpen}
         onOpenChange={setFileSearchOpen}
@@ -6894,7 +6900,7 @@ Make sure to preserve all functionality from both branches when resolving confli
                       )
                     ) : (
                       // Terminal button for legacy sidebars
-                      !isTerminalSidebarOpen && (
+                      canUseTerminal && !isTerminalSidebarOpen && (
                         <Tooltip delayDuration={500}>
                           <TooltipTrigger asChild>
                             <Button
@@ -7318,7 +7324,11 @@ Make sure to preserve all functionality from both branches when resolving confli
         )}
 
         {/* File Viewer - opens when a file is clicked */}
-        {!isMobileFullscreen && fileViewerPath && worktreePath && fileViewerDisplayMode === "side-peek" && (
+                {!isMobileFullscreen &&
+                  canUseFiles &&
+                  fileViewerPath &&
+                  worktreePath &&
+                  fileViewerDisplayMode === "side-peek" && (
           <ResizableSidebar
             isOpen={!!fileViewerPath}
             onClose={() => setFileViewerPath(null)}
@@ -7340,7 +7350,10 @@ Make sure to preserve all functionality from both branches when resolving confli
             />
           </ResizableSidebar>
         )}
-        {fileViewerPath && worktreePath && fileViewerDisplayMode === "center-peek" && (
+        {canUseFiles &&
+          fileViewerPath &&
+          worktreePath &&
+          fileViewerDisplayMode === "center-peek" && (
           <DiffCenterPeekDialog
             isOpen={!!fileViewerPath}
             onClose={() => setFileViewerPath(null)}
@@ -7352,7 +7365,10 @@ Make sure to preserve all functionality from both branches when resolving confli
             />
           </DiffCenterPeekDialog>
         )}
-        {fileViewerPath && worktreePath && fileViewerDisplayMode === "full-page" && (
+        {canUseFiles &&
+          fileViewerPath &&
+          worktreePath &&
+          fileViewerDisplayMode === "full-page" && (
           <DiffFullPageView
             isOpen={!!fileViewerPath}
             onClose={() => setFileViewerPath(null)}
@@ -7366,7 +7382,7 @@ Make sure to preserve all functionality from both branches when resolving confli
         )}
 
         {/* Terminal Sidebar - shows when worktree exists (desktop only) */}
-        {worktreePath && (
+        {canUseTerminal && worktreePath && (
           <TerminalSidebar
             chatId={chatId}
             cwd={worktreePath}
@@ -7427,7 +7443,10 @@ Make sure to preserve all functionality from both branches when resolving confli
       </div>
 
       {/* Terminal Bottom Panel — renders below the main row when displayMode is "bottom" */}
-      {terminalDisplayMode === "bottom" && worktreePath && !isMobileFullscreen && (
+      {terminalDisplayMode === "bottom" &&
+        canUseTerminal &&
+        worktreePath &&
+        !isMobileFullscreen && (
         <ResizableBottomPanel
           isOpen={isTerminalSidebarOpen}
           onClose={() => setIsTerminalSidebarOpen(false)}
