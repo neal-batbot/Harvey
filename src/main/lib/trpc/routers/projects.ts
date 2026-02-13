@@ -12,6 +12,7 @@ import { extname } from "node:path"
 import { getGitRemoteInfo } from "../../git"
 import { trackProjectOpened } from "../../analytics"
 import { getLaunchDirectory } from "../../cli"
+import { resolveOpenFolderFallbackPath } from "./open-folder-fallback"
 
 const execAsync = promisify(exec)
 
@@ -58,18 +59,26 @@ export const projectsRouter = router({
 
     let folderPath: string | null = null
 
-    if (!window) {
-      const fallbackPath = getLaunchDirectory() || process.cwd()
-      if (!existsSync(fallbackPath)) {
-        console.warn(
-          `[Projects] No window and fallback path does not exist: ${fallbackPath}`,
-        )
-        return null
-      }
+    const launchDirectory = getLaunchDirectory()
+    const cwd = process.cwd()
+    const fallbackPath = resolveOpenFolderFallbackPath({
+      hasWindow: !!window,
+      launchDirectory,
+      cwd,
+      exists: existsSync,
+    })
+
+    if (fallbackPath) {
       console.log(
         `[Projects] No focused window, using fallback project path: ${fallbackPath}`,
       )
       folderPath = fallbackPath
+    } else if (!window) {
+      const inspectedPath = launchDirectory || cwd
+      console.warn(
+        `[Projects] No window and fallback path does not exist: ${inspectedPath}`,
+      )
+      return null
     } else {
       const dialogOptions: OpenDialogOptions = {
         properties: ["openDirectory", "createDirectory"],

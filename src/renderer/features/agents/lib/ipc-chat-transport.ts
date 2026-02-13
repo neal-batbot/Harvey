@@ -16,6 +16,7 @@ import {
 } from "../../../lib/atoms"
 import { appStore } from "../../../lib/jotai-store"
 import { trpcClient } from "../../../lib/trpc"
+import { mapClaudeChunkToStreamEvent } from "../../../../../packages/protocol/src"
 import {
   askUserQuestionResultsAtom,
   compactingSubChatsAtom,
@@ -220,6 +221,7 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
             onData: (chunk: UIMessageChunk) => {
               chunkCount++
               lastChunkType = chunk.type
+              const streamEvent = mapClaudeChunkToStreamEvent(chunk)
 
               // Handle AskUserQuestion - show question UI
               if (chunk.type === "ask-user-question") {
@@ -439,7 +441,7 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
                 console.log(`[SD] R:ENQUEUE_ERR sub=${subId} type=${chunk.type} n=${chunkCount} err=${e}`)
               }
 
-              if (chunk.type === "finish") {
+              if (streamEvent.type === "done") {
                 console.log(`[SD] R:FINISH sub=${subId} n=${chunkCount}`)
                 try {
                   controller.close()

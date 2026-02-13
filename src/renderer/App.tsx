@@ -20,8 +20,11 @@ import {
   billingMethodAtom
 } from "./lib/atoms"
 import { appStore } from "./lib/jotai-store"
+import { getDesktopApi } from "./lib/host-capabilities"
 import { VSCodeThemeProvider } from "./lib/themes/theme-provider"
+import { resolveAppView } from "./lib/app-view"
 import { trpc } from "./lib/trpc"
+import { isDesktopApp } from "./lib/utils/platform"
 
 /**
  * Custom Toaster that adapts to theme
@@ -42,6 +45,7 @@ function ThemedToaster() {
  * Main content router - decides which page to show based on onboarding state
  */
 function AppContent() {
+  const isWebMode = !isDesktopApp()
   const billingMethod = useAtomValue(billingMethodAtom)
   const setBillingMethod = useSetAtom(billingMethodAtom)
   const anthropicOnboardingCompleted = useAtomValue(
@@ -51,6 +55,7 @@ function AppContent() {
   const apiKeyOnboardingCompleted = useAtomValue(apiKeyOnboardingCompletedAtom)
   const setApiKeyOnboardingCompleted = useSetAtom(apiKeyOnboardingCompletedAtom)
   const selectedProject = useAtomValue(selectedProjectAtom)
+  const setSelectedProject = useSetAtom(selectedProjectAtom)
   const setSelectedChatId = useSetAtom(selectedAgentChatIdAtom)
   const { setActiveSubChat, addToOpenSubChats, setChatId } = useAgentSubChatStore()
 
@@ -97,6 +102,24 @@ function AppContent() {
   // Fetch projects to validate selectedProject exists
   const { data: projects, isLoading: isLoadingProjects } =
     trpc.projects.list.useQuery()
+  const openFolder = trpc.projects.openFolder.useMutation({
+    onSuccess: (project) => {
+      if (!project) return
+      setSelectedProject({
+        id: project.id,
+        name: project.name,
+        path: project.path,
+        gitRemoteUrl: project.gitRemoteUrl,
+        gitProvider: project.gitProvider as
+          | "github"
+          | "gitlab"
+          | "bitbucket"
+          | null,
+        gitOwner: project.gitOwner,
+        gitRepo: project.gitRepo,
+      })
+    },
+  })
 
   // Validated project - only valid if exists in DB
   const validatedProject = useMemo(() => {
@@ -109,28 +132,78 @@ function AppContent() {
     return exists ? selectedProject : null
   }, [selectedProject, projects, isLoadingProjects])
 
-  // Determine which page to show:
-  // 1. No billing method selected -> BillingMethodPage
-  // 2. Claude subscription selected but not completed -> AnthropicOnboardingPage
-  // 3. API key or custom model selected but not completed -> ApiKeyOnboardingPage
-  // 4. No valid project selected -> SelectRepoPage
-  // 5. Otherwise -> AgentsLayout
-  if (!billingMethod) {
+  // Web mode: force custom-model path and skip desktop onboarding screens.
+  useEffect(() => {
+    if (!isWebMode) return
+    if (!billingMethod) setBillingMethod("custom-model")
+    if (!apiKeyOnboardingCompleted) setApiKeyOnboardingCompleted(true)
+  }, [
+    isWebMode,
+    billingMethod,
+    apiKeyOnboardingCompleted,
+    setBillingMethod,
+    setApiKeyOnboardingCompleted,
+  ])
+
+  // Web mode: auto-select a project to skip repository picker.
+  useEffect(() => {
+    if (!isWebMode) return
+    if (validatedProject) return
+    if (isLoadingProjects) return
+
+    if (projects && projects.length > 0) {
+      const project = projects[0]
+      if (!project) return
+      setSelectedProject({
+        id: project.id,
+        name: project.name,
+        path: project.path,
+        gitRemoteUrl: project.gitRemoteUrl,
+        gitProvider: project.gitProvider as
+          | "github"
+          | "gitlab"
+          | "bitbucket"
+          | null,
+        gitOwner: project.gitOwner,
+        gitRepo: project.gitRepo,
+      })
+      return
+    }
+
+    if (!openFolder.isPending) {
+      openFolder.mutate()
+    }
+  }, [
+    isWebMode,
+    validatedProject,
+    isLoadingProjects,
+    projects,
+    setSelectedProject,
+    openFolder,
+  ])
+
+  const view = resolveAppView({
+    isWebMode,
+    billingMethod,
+    anthropicOnboardingCompleted,
+    apiKeyOnboardingCompleted,
+    hasValidatedProject: !!validatedProject,
+    isLoadingProjects,
+  })
+
+  if (view === "billing") {
     return <BillingMethodPage />
   }
 
-  if (billingMethod === "claude-subscription" && !anthropicOnboardingCompleted) {
+  if (view === "anthropic-onboarding") {
     return <AnthropicOnboardingPage />
   }
 
-  if (
-    (billingMethod === "api-key" || billingMethod === "custom-model") &&
-    !apiKeyOnboardingCompleted
-  ) {
+  if (view === "api-key-onboarding") {
     return <ApiKeyOnboardingPage />
   }
 
-  if (!validatedProject && !isLoadingProjects) {
+  if (view === "select-repo") {
     return <SelectRepoPage />
   }
 
@@ -147,7 +220,7 @@ export function App() {
       try {
         const optOut =
           localStorage.getItem("preferences:analytics-opt-out") === "true"
-        await window.desktopApi?.setAnalyticsOptOut(optOut)
+        await getDesktopApi()?.setAnalyticsOptOut(optOut)
       } catch (error) {
         console.warn("[Analytics] Failed to sync opt-out status:", error)
       }
@@ -157,7 +230,7 @@ export function App() {
     // Identify user if already authenticated
     const identifyUser = async () => {
       try {
-        const user = await window.desktopApi?.getUser()
+        const user = await getDesktopApi()?.getUser()
         if (user?.id) {
           identify(user.id, { email: user.email, name: user.name })
         }

@@ -79,6 +79,7 @@ import { api } from "../../../lib/mock-api"
 import { trpc, trpcClient } from "../../../lib/trpc"
 import { cn } from "../../../lib/utils"
 import { isDesktopApp } from "../../../lib/utils/platform"
+import { canUseDesktopCapability, getDesktopApi } from "../../../lib/host-capabilities"
 import { ChangesPanel } from "../../changes"
 import { useCommitActions } from "../../changes/components/commit-input"
 import { usePushAction } from "../../changes/hooks/use-push-action"
@@ -4876,11 +4877,13 @@ export function ChatView({
   // Hide/show traffic lights based on full-page diff or full-page file viewer
   useEffect(() => {
     if (!isDesktop || isFullscreen) return
-    if (typeof window === "undefined" || !window.desktopApi?.setTrafficLightVisibility) return
+    if (!canUseDesktopCapability("windowControl")) return
+    const desktopApi = getDesktopApi()
+    if (!desktopApi?.setTrafficLightVisibility) return
 
     const isFullPageDiff = isDiffSidebarOpen && diffDisplayMode === "full-page"
     const isFullPageFileViewer = !!fileViewerPath && fileViewerDisplayMode === "full-page"
-    window.desktopApi.setTrafficLightVisibility(!isFullPageDiff && !isFullPageFileViewer)
+    desktopApi.setTrafficLightVisibility(!isFullPageDiff && !isFullPageFileViewer)
   }, [isDiffSidebarOpen, diffDisplayMode, fileViewerPath, fileViewerDisplayMode, isDesktop, isFullscreen])
 
   // Track diff sidebar width for responsive header

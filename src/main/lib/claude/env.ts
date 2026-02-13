@@ -130,6 +130,14 @@ function parseEnvOutput(output: string): Record<string, string> {
  */
 function stripSensitiveKeys(env: Record<string, string>): void {
   for (const key of STRIPPED_ENV_KEYS) {
+    if (
+      key === "ANTHROPIC_API_KEY" &&
+      typeof env.ANTHROPIC_BASE_URL === "string" &&
+      env.ANTHROPIC_BASE_URL.length > 0
+    ) {
+      // Keep API key when using a custom Anthropic-compatible gateway (e.g. Zhipu).
+      continue
+    }
     if (key in env) {
       console.log(`[claude-env] Stripped ${key} from shell environment`)
       delete env[key]
@@ -167,17 +175,21 @@ export function getClaudeShellEnvironment(): Record<string, string> {
     return { ...env }
   }
 
-  // macOS/Linux: spawn interactive login shell to get full environment
+  // macOS/Linux: spawn non-interactive login command to avoid prompts.
   const shell = getDefaultShell()
   const command = `echo -n "${DELIMITER}"; env; echo -n "${DELIMITER}"; exit`
 
   try {
-    const output = execSync(`${shell} -ilc '${command}'`, {
+    const output = execSync(`${shell} -lc '${command}'`, {
       encoding: "utf8",
       timeout: 5000,
       env: {
         // Prevent Oh My Zsh from blocking with auto-update prompts
         DISABLE_AUTO_UPDATE: "true",
+        // Prevent zsh compfix prompt from blocking non-interactive shell startups
+        ZSH_DISABLE_COMPFIX: "true",
+        // Hint shell ecosystem to avoid interactive prompts
+        CI: "1",
         // Minimal env to bootstrap the shell
         HOME: os.homedir(),
         USER: os.userInfo().username,
@@ -241,6 +253,13 @@ export function buildClaudeEnv(options?: {
   // This ensures ANTHROPIC_API_KEY from dev's shell doesn't override OAuth in dev mode
   // Added by Sergey Bunas for dev purposes
   for (const key of STRIPPED_ENV_KEYS) {
+    if (
+      key === "ANTHROPIC_API_KEY" &&
+      typeof env.ANTHROPIC_BASE_URL === "string" &&
+      env.ANTHROPIC_BASE_URL.length > 0
+    ) {
+      continue
+    }
     if (key in env) {
       console.log(`[claude-env] Stripped ${key} from final environment`)
       delete env[key]
@@ -273,10 +292,23 @@ export function buildClaudeEnv(options?: {
     }
   }
 
+  // Anthropic-compatible gateways differ on auth header expectations.
+  // Mirror key/token so SDK can satisfy both "Authorization" and "x-api-key" styles.
+  if (env.ANTHROPIC_AUTH_TOKEN && !env.ANTHROPIC_API_KEY) {
+    env.ANTHROPIC_API_KEY = env.ANTHROPIC_AUTH_TOKEN
+  }
+  if (env.ANTHROPIC_API_KEY && !env.ANTHROPIC_AUTH_TOKEN) {
+    env.ANTHROPIC_AUTH_TOKEN = env.ANTHROPIC_API_KEY
+  }
+
   // 5. Mark as SDK entry
   env.CLAUDE_CODE_ENTRYPOINT = "sdk-ts"
   // Enable/disable task management tools based on user preference (default: enabled)
   env.CLAUDE_CODE_ENABLE_TASKS = options?.enableTasks !== false ? "true" : "false"
+  // Keep Claude tool shells non-interactive to avoid prompt blocks.
+  env.CI = env.CI || "1"
+  env.ZSH_DISABLE_COMPFIX = env.ZSH_DISABLE_COMPFIX || "true"
+  env.DISABLE_AUTO_UPDATE = env.DISABLE_AUTO_UPDATE || "true"
 
   return env
 }

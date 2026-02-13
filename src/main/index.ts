@@ -35,12 +35,17 @@ import {
   getAllWindows,
 } from "./windows/main"
 import { windowManager } from "./windows/window-manager"
+import { startHarveyApiServer } from "./lib/harvey/openai-api"
 
 import { IS_DEV, AUTH_SERVER_PORT } from "./constants"
 
 // Deep link protocol (must match package.json build.protocols.schemes)
 // Use different protocol in dev to avoid conflicts with production app
 const PROTOCOL = IS_DEV ? "twentyfirst-agents-dev" : "twentyfirst-agents"
+const HARVEY_API_PORT = Number.parseInt(process.env.HARVEY_API_PORT || "", 10)
+const HARVEY_API_ONLY = process.env.HARVEY_API_ONLY === "1"
+const shouldStartHarveyApi = Number.isFinite(HARVEY_API_PORT) && HARVEY_API_PORT > 0
+let harveyApiServer: { close: () => Promise<void> } | null = null
 
 // Set dev mode userData path BEFORE requestSingleInstanceLock()
 // This ensures dev and prod have separate instance locks
@@ -852,8 +857,14 @@ if (gotTheLock) {
       console.error("[App] Failed to initialize database:", error)
     }
 
-    // Create main window
-    createMainWindow()
+    if (shouldStartHarveyApi) {
+      harveyApiServer = startHarveyApiServer(HARVEY_API_PORT)
+    }
+
+    // Create main window unless running as API-only gateway process
+    if (!HARVEY_API_ONLY) {
+      createMainWindow()
+    }
 
     // Initialize auto-updater (production only)
     if (app.isPackaged) {
@@ -889,11 +900,13 @@ if (gotTheLock) {
     }
 
     // macOS: Re-create window when dock icon is clicked
-    app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        createMainWindow()
-      }
-    })
+    if (!HARVEY_API_ONLY) {
+      app.on("activate", () => {
+        if (BrowserWindow.getAllWindows().length === 0) {
+          createMainWindow()
+        }
+      })
+    }
   })
 
   // Quit when all windows are closed (except on macOS)
@@ -909,6 +922,10 @@ if (gotTheLock) {
     cancelAllPendingOAuth()
     await cleanupGitWatchers()
     await shutdownAnalytics()
+    if (harveyApiServer) {
+      await harveyApiServer.close()
+      harveyApiServer = null
+    }
     await closeDatabase()
   })
 

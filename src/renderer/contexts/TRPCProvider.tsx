@@ -1,8 +1,7 @@
 import { useState } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { ipcLink } from "trpc-electron/renderer"
 import { trpc } from "../lib/trpc"
-import superjson from "superjson"
+import { createRuntimeLinks } from "../lib/trpc-runtime"
 
 interface TRPCProviderProps {
   children: React.ReactNode
@@ -37,7 +36,7 @@ export function TRPCProvider({ children }: TRPCProviderProps) {
 
   const [trpcClient] = useState(() => {
     const client = trpc.createClient({
-      links: [ipcLink({ transformer: superjson })],
+      links: createRuntimeLinks(),
     })
     return client
   })

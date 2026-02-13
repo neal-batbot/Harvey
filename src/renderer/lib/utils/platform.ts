@@ -10,7 +10,7 @@
  */
 export function isDesktopApp(): boolean {
   if (typeof window === "undefined") return false
-  return !!window.desktopApi
+  return !!window.desktopApi && !(window.desktopApi as any).__WEB_SHIM__
 }
 
 /**

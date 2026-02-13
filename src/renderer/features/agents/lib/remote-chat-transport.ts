@@ -1,5 +1,6 @@
 import type { ChatTransport, UIMessage } from "ai"
 import { toast } from "sonner"
+import { mapSsePayloadToStreamEvent } from "../../../../../packages/transport/src"
 
 // Cache the API base URL (fetched once from main process)
 let cachedApiBase: string | null = null
@@ -155,8 +156,9 @@ export class RemoteChatTransport implements ChatTransport<UIMessage> {
       for (const line of lines) {
         if (line.startsWith("data: ")) {
           const data = line.slice(6).trim()
+          const event = mapSsePayloadToStreamEvent(data)
 
-          if (data === "[DONE]") {
+          if (event.type === "done") {
             console.log(`[RemoteTransport] FINISH sub=${subId} chunks=${chunkCount}`)
             streamDone = true
             if (resolveNext) {
@@ -184,6 +186,15 @@ export class RemoteChatTransport implements ChatTransport<UIMessage> {
               pendingChunks.push(chunk)
             }
           } catch (parseErr) {
+            if (event.type === "error") {
+              streamError = new Error(event.message)
+              if (rejectNext) {
+                rejectNext(streamError)
+                rejectNext = null
+              }
+              return
+            }
+
             console.warn(`[RemoteTransport] Failed to parse chunk`, { subId, data: data.slice(0, 100) })
           }
         }

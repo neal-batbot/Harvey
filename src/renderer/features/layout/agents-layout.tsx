@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useMemo, useRef } from "react"
 import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import { toast } from "sonner"
 import { isDesktopApp } from "../../lib/utils/platform"
+import { canUseDesktopCapability, getDesktopApi } from "../../lib/host-capabilities"
 import { useIsMobile } from "../../lib/hooks/use-mobile"
 
 import {
@@ -59,27 +60,28 @@ export function AgentsLayout() {
 
   // Subscribe to fullscreen changes from Electron
   useEffect(() => {
+    const desktopApi = getDesktopApi()
     if (
       !isDesktop ||
       typeof window === "undefined" ||
-      !window.desktopApi?.windowIsFullscreen
+      !desktopApi?.windowIsFullscreen
     )
       return
 
     // Get initial fullscreen state
-    window.desktopApi.windowIsFullscreen().then(setIsFullscreen)
+    desktopApi.windowIsFullscreen().then(setIsFullscreen)
 
     // In dev mode, HMR breaks IPC event subscriptions, so we poll instead
     const isDev = import.meta.env.DEV
     if (isDev) {
       const interval = setInterval(() => {
-        window.desktopApi?.windowIsFullscreen?.().then(setIsFullscreen)
+        desktopApi?.windowIsFullscreen?.().then(setIsFullscreen)
       }, 300)
       return () => clearInterval(interval)
     }
 
     // In production, use events (more efficient)
-    const unsubscribe = window.desktopApi.onFullscreenChange?.(setIsFullscreen)
+    const unsubscribe = desktopApi.onFullscreenChange?.(setIsFullscreen)
     return unsubscribe
   }, [isDesktop, setIsFullscreen])
 
@@ -138,14 +140,14 @@ export function AgentsLayout() {
 
   // Show/hide native traffic lights based on sidebar state
   useEffect(() => {
-    if (!isDesktop) return
+    if (!isDesktop || !canUseDesktopCapability("windowControl")) return
     if (
       typeof window === "undefined" ||
-      !window.desktopApi?.setTrafficLightVisibility
+      !getDesktopApi()?.setTrafficLightVisibility
     )
       return
 
-    window.desktopApi.setTrafficLightVisibility(sidebarOpen)
+    getDesktopApi()?.setTrafficLightVisibility(sidebarOpen)
   }, [sidebarOpen, isDesktop])
 
   const setChatId = useAgentSubChatStore((state) => state.setChatId)
@@ -162,8 +164,9 @@ export function AgentsLayout() {
   // Fetch desktop user on mount
   useEffect(() => {
     async function fetchUser() {
-      if (window.desktopApi?.getUser) {
-        const user = await window.desktopApi.getUser()
+      const desktopApi = getDesktopApi()
+      if (desktopApi?.getUser) {
+        const user = await desktopApi.getUser()
         setDesktopUser(user)
       }
     }
@@ -231,8 +234,9 @@ export function AgentsLayout() {
     setSelectedProject(null)
     setSelectedChatId(null)
     setAnthropicOnboardingCompleted(false)
-    if (window.desktopApi?.logout) {
-      await window.desktopApi.logout()
+    const desktopApi = getDesktopApi()
+    if (desktopApi?.logout) {
+      await desktopApi.logout()
     }
   }, [setSelectedProject, setSelectedChatId, setAnthropicOnboardingCompleted])
 

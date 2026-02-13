@@ -43,6 +43,7 @@ import {
   getApprovedPluginMcpServers,
   getEnabledPlugins,
 } from "./claude-settings"
+import { getRuntimeLogPath, logRuntime } from "../../debug/runtime-log"
 
 /**
  * Parse @[agent:name], @[skill:name], and @[tool:servername] mentions from prompt text
@@ -702,11 +703,19 @@ export const claudeRouter = router({
         const streamStart = Date.now()
         let chunkCount = 0
         let lastChunkType = ""
+        let logPathPrinted = false
         // Shared sessionId for cleanup to save on abort
         let currentSessionId: string | null = null
         console.log(
           `[SD] M:START sub=${subId} stream=${streamId.slice(-8)} mode=${input.mode}`,
         )
+        logRuntime(
+          `chat.start sub=${subId} stream=${streamId.slice(-8)} chat=${input.chatId.slice(-8)} mode=${input.mode} cwd=${input.cwd}`,
+        )
+        if (!logPathPrinted) {
+          logPathPrinted = true
+          console.log(`[runtime-log] writing to ${getRuntimeLogPath()}`)
+        }
 
         // Track if observable is still active (not unsubscribed)
         let isObservableActive = true
@@ -978,7 +987,12 @@ export const claudeRouter = router({
             const claudeEnv = buildClaudeEnv({
               ...(finalCustomConfig && {
                 customEnv: {
+                  // Different proxies/gateways accept different auth headers:
+                  // - Some expect "Authorization: Bearer ..." (often mapped from ANTHROPIC_AUTH_TOKEN)
+                  // - Others expect "x-api-key: ..." (often mapped from ANTHROPIC_API_KEY)
+                  // Set both for maximum compatibility.
                   ANTHROPIC_AUTH_TOKEN: finalCustomConfig.token,
+                  ANTHROPIC_API_KEY: finalCustomConfig.token,
                   ANTHROPIC_BASE_URL: finalCustomConfig.baseUrl,
                 },
               }),
@@ -1777,6 +1791,7 @@ ${prompt}
             let policyRetryNeeded = false
             let messageCount = 0
             let pendingFinishChunk: UIMessageChunk | null = null
+            let streamTimedOut = false
 
             // eslint-disable-next-line no-constant-condition
             while (true) {
@@ -1785,6 +1800,7 @@ ${prompt}
               pendingFinishChunk = null
 
               // 5. Run Claude SDK
+              let firstChunkTimeout: ReturnType<typeof setTimeout> | null = null
               let stream
               try {
                 stream = claudeQuery(queryOptions)
@@ -1808,6 +1824,28 @@ ${prompt}
               // Only assigned to metadata AFTER the stream completes (not during generation)
               let lastAssistantUuid: string | null = null
               const streamIterationStart = Date.now()
+              firstChunkTimeout = setTimeout(() => {
+                if (firstMessageReceived || abortController.signal.aborted) return
+                streamTimedOut = true
+                const timeoutText =
+                  "No first stream chunk received in 20s. Possible provider stall."
+                console.error(`[claude] ${timeoutText}`)
+                logRuntime(
+                  `chat.timeout sub=${subId} stream=${streamId.slice(-8)} stage=first_chunk_timeout`,
+                )
+                safeEmit({
+                  type: "error",
+                  errorText: timeoutText,
+                  debugInfo: {
+                    category: "FIRST_CHUNK_TIMEOUT",
+                    subChatId: input.subChatId,
+                    chatId: input.chatId,
+                  },
+                } as UIMessageChunk)
+                safeEmit({ type: "finish" } as UIMessageChunk)
+                safeComplete()
+                abortController.abort()
+              }, 20_000)
 
               // Plan mode: track ExitPlanMode to stop after plan is complete
               let exitPlanModeToolCallId: string | null = null
@@ -1824,6 +1862,7 @@ ${prompt}
 
               try {
                 for await (const msg of stream) {
+                  if (streamTimedOut) break
                   if (abortController.signal.aborted) {
                     if (isUsingOllama)
                       console.log(`[Ollama] Stream aborted by user`)
@@ -1831,6 +1870,9 @@ ${prompt}
                   }
 
                   messageCount++
+                  if (!firstMessageReceived) {
+                    if (firstChunkTimeout) clearTimeout(firstChunkTimeout)
+                  }
 
                   // Extra logging for Ollama to diagnose issues
                   if (isUsingOllama) {
@@ -2199,6 +2241,9 @@ ${prompt}
                   console.error(
                     `[claude] Stream yielded no messages - model not responding`,
                   )
+                  logRuntime(
+                    `chat.empty sub=${subId} stream=${streamId.slice(-8)} duration_ms=${Date.now() - streamIterationStart}`,
+                  )
                   if (isUsingOllama) {
                     console.error(`[Ollama] ===== DIAGNOSIS =====`)
                     console.error(
@@ -2231,6 +2276,7 @@ ${prompt}
                   )
                 }
               } catch (streamError) {
+                if (firstChunkTimeout) clearTimeout(firstChunkTimeout)
                 // This catches errors during streaming (like process exit)
                 const err = streamError as Error
                 const stderrOutput = stderrLines.join("\n")
@@ -2385,10 +2431,14 @@ ${prompt}
                 console.log(
                   `[SD] M:END sub=${subId} reason=stream_error cat=${errorCategory} n=${chunkCount} last=${lastChunkType}`,
                 )
+                logRuntime(
+                  `chat.stream_error sub=${subId} stream=${streamId.slice(-8)} category=${errorCategory} chunks=${chunkCount} last=${lastChunkType}`,
+                )
                 safeEmit({ type: "finish" } as UIMessageChunk)
                 safeComplete()
                 return
               }
+              if (firstChunkTimeout) clearTimeout(firstChunkTimeout)
 
               // Retry if policy violation detected (transient false positive)
               // Escalating delay: 3s first retry, 6s second retry
@@ -2476,6 +2526,9 @@ ${prompt}
             console.log(
               `[SD] M:END sub=${subId} reason=ok n=${chunkCount} last=${lastChunkType} t=${duration}s`,
             )
+            logRuntime(
+              `chat.end sub=${subId} stream=${streamId.slice(-8)} reason=ok chunks=${chunkCount} last=${lastChunkType} duration_s=${duration}`,
+            )
             if (pendingFinishChunk) {
               safeEmit(pendingFinishChunk)
             } else {
@@ -2487,6 +2540,9 @@ ${prompt}
             const duration = ((Date.now() - streamStart) / 1000).toFixed(1)
             console.log(
               `[SD] M:END sub=${subId} reason=unexpected_error n=${chunkCount} t=${duration}s`,
+            )
+            logRuntime(
+              `chat.end sub=${subId} stream=${streamId.slice(-8)} reason=unexpected_error chunks=${chunkCount} duration_s=${duration}`,
             )
             emitError(error, "Unexpected error")
             safeEmit({ type: "finish" } as UIMessageChunk)
@@ -2500,6 +2556,9 @@ ${prompt}
         return () => {
           console.log(
             `[SD] M:CLEANUP sub=${subId} sessionId=${currentSessionId || "none"}`,
+          )
+          logRuntime(
+            `chat.cleanup sub=${subId} stream=${streamId.slice(-8)} session=${currentSessionId || "none"} chunks=${chunkCount}`,
           )
           isObservableActive = false // Prevent emit after unsubscribe
           abortController.abort()
