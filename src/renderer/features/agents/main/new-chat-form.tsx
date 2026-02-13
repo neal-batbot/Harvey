@@ -952,6 +952,8 @@ export function NewChatForm({
           gitOwner: project.gitOwner,
           gitRepo: project.gitRepo,
         })
+      } else {
+        toast.info("No folder selected")
       }
     },
   })

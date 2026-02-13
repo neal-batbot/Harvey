@@ -610,6 +610,8 @@ export function AgentsProjectsTab() {
     onSuccess: (project) => {
       if (project) {
         setSelectedProjectId(project.id)
+      } else {
+        toast.info("No folder selected")
       }
     },
   })

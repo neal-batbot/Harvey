@@ -9,6 +9,7 @@ import { Logo } from "../../components/ui/logo"
 import { Input } from "../../components/ui/input"
 import { trpc } from "../../lib/trpc"
 import { selectedProjectAtom } from "../agents/atoms"
+import { toast } from "sonner"
 
 export function SelectRepoPage() {
   const [, setSelectedProject] = useAtom(selectedProjectAtom)
@@ -47,6 +48,8 @@ export function SelectRepoPage() {
           gitOwner: project.gitOwner,
           gitRepo: project.gitRepo,
         })
+      } else {
+        toast.info("No folder selected")
       }
     },
   })

@@ -25,6 +25,7 @@ import { IconChevronDown, CheckIcon, FolderPlusIcon, GitHubIcon } from "../../..
 import { ProjectIcon } from "../../../components/ui/project-icon"
 import { trpc } from "../../../lib/trpc"
 import { selectedProjectAtom } from "../atoms"
+import { toast } from "sonner"
 
 export function ProjectSelector() {
   const [selectedProject, setSelectedProject] = useAtom(selectedProjectAtom)
@@ -80,6 +81,8 @@ export function ProjectSelector() {
           gitOwner: project.gitOwner,
           gitRepo: project.gitRepo,
         })
+      } else {
+        toast.info("No folder selected")
       }
     },
   })

@@ -2,7 +2,7 @@ import { z } from "zod"
 import { router, publicProcedure } from "../index"
 import { getDatabase, projects } from "../../db"
 import { eq, desc } from "drizzle-orm"
-import { dialog, BrowserWindow, app } from "electron"
+import { dialog, BrowserWindow, app, type OpenDialogOptions } from "electron"
 import { basename, join } from "path"
 import { exec } from "node:child_process"
 import { promisify } from "node:util"
@@ -48,30 +48,46 @@ export const projectsRouter = router({
   openFolder: publicProcedure.mutation(async ({ ctx }) => {
     const window = ctx.getWindow?.() ?? BrowserWindow.getFocusedWindow()
 
-    if (!window) {
-      console.error("[Projects] No window available for folder dialog")
-      return null
-    }
-
-    // Ensure window is focused before showing dialog (fixes first-launch timing issue on macOS)
-    if (!window.isFocused()) {
+    // Ensure window is focused before showing dialog when available
+    if (window && !window.isFocused()) {
       console.log("[Projects] Window not focused, focusing before dialog...")
       window.focus()
       // Small delay to ensure focus is applied by the OS
       await new Promise((resolve) => setTimeout(resolve, 100))
     }
 
-    const result = await dialog.showOpenDialog(window, {
-      properties: ["openDirectory", "createDirectory"],
-      title: "Select Project Folder",
-      buttonLabel: "Open Project",
-    })
+    let folderPath: string | null = null
 
-    if (result.canceled || result.filePaths.length === 0) {
+    if (!window) {
+      const fallbackPath = getLaunchDirectory() || process.cwd()
+      if (!existsSync(fallbackPath)) {
+        console.warn(
+          `[Projects] No window and fallback path does not exist: ${fallbackPath}`,
+        )
+        return null
+      }
+      console.log(
+        `[Projects] No focused window, using fallback project path: ${fallbackPath}`,
+      )
+      folderPath = fallbackPath
+    } else {
+      const dialogOptions: OpenDialogOptions = {
+        properties: ["openDirectory", "createDirectory"],
+        title: "Select Project Folder",
+        buttonLabel: "Open Project",
+      }
+
+      const result = await dialog.showOpenDialog(window, dialogOptions)
+      if (result.canceled || result.filePaths.length === 0) {
+        return null
+      }
+      folderPath = result.filePaths[0]!
+    }
+
+    if (!folderPath) {
       return null
     }
 
-    const folderPath = result.filePaths[0]!
     const folderName = basename(folderPath)
 
     // Get git remote info
