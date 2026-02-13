@@ -4,17 +4,25 @@
 import { app } from "electron"
 
 const IS_DEV = !!process.env.ELECTRON_RENDERER_URL
+const DEV_BACKEND_FALLBACK = "http://localhost:3000"
+const PROD_BACKEND_FALLBACK = "https://api.harvey.dev"
 
 /**
  * Get the API base URL
- * In packaged app, ALWAYS use production URL to prevent localhost leaking into releases
- * In dev mode, allow override via MAIN_VITE_API_URL env variable
+ * Priority:
+ * 1) MAIN_VITE_HARVEY_BACKEND_URL (new)
+ * 2) MAIN_VITE_API_URL (legacy)
+ * 3) environment fallback by runtime
  */
 export function getApiUrl(): string {
-  if (app.isPackaged) {
-    return "https://21st.dev"
+  const configured =
+    import.meta.env.MAIN_VITE_HARVEY_BACKEND_URL || import.meta.env.MAIN_VITE_API_URL
+
+  if (configured) {
+    return configured
   }
-  return import.meta.env.MAIN_VITE_API_URL || "https://21st.dev"
+
+  return app.isPackaged ? PROD_BACKEND_FALLBACK : DEV_BACKEND_FALLBACK
 }
 
 /**

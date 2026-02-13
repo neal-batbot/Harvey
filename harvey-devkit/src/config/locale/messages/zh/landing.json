@@ -1,0 +1,608 @@
+{
+  "header": {
+    "id": "header",
+    "brand": {
+      "title": "Vector",
+      "logo": {
+        "src": "/logo.png",
+        "alt": "Vector",
+        "width": 100,
+        "height": 100
+      },
+      "url": "/"
+    },
+    "nav": {
+      "items": [
+        {
+          "title": "功能特点",
+          "url": "/#features",
+          "icon": "Sparkles"
+        },
+        {
+          "title": "应用场景",
+          "url": "/#benefits",
+          "icon": "Box"
+        },
+        {
+          "title": "定价",
+          "url": "/pricing",
+          "icon": "DollarSign"
+        },
+        {
+          "title": "平台",
+          "icon": "RiRobot2Line",
+          "children": [
+            {
+              "title": "AI 原生 FAE",
+              "description": "原生 LLM 驱动的 Design-in 技术支持",
+              "url": "/#hero",
+              "icon": "RiRobot2Line"
+            },
+            {
+              "title": "文档搜索 API",
+              "description": "跨数据手册和应用笔记的程序化搜索",
+              "url": "/docs",
+              "icon": "RiSearch2Line"
+            },
+            {
+              "title": "多语言支持",
+              "description": "50+ 语言全天候服务工程师",
+              "url": "/#introduce",
+              "icon": "RiGlobalLine"
+            },
+            {
+              "title": "工程师对话",
+              "description": "提问技术问题，获取 FAE 级别的回答",
+              "url": "/chat",
+              "icon": "RiMessage2Line"
+            }
+          ]
+        },
+        {
+          "title": "资源",
+          "icon": "FileText",
+          "children": [
+            {
+              "title": "博客",
+              "description": "半导体支持和设计导入洞察",
+              "url": "/blog",
+              "icon": "Newspaper"
+            },
+            {
+              "title": "更新",
+              "description": "产品更新和发布说明",
+              "url": "/updates",
+              "icon": "Clock"
+            },
+            {
+              "title": "文档",
+              "description": "实施指南、API 和安全",
+              "url": "/docs",
+              "icon": "BookOpenText"
+            }
+          ]
+        }
+      ]
+    },
+    "buttons": [],
+    "user_nav": {
+      "show_name": true,
+      "show_credits": true,
+      "show_sign_out": true,
+      "items": [
+        {
+          "title": "账单",
+          "url": "/settings/billing",
+          "icon": "CreditCard"
+        },
+        {
+          "title": "活动",
+          "url": "/activity",
+          "icon": "Activity"
+        }
+      ]
+    },
+    "show_sign": true,
+    "show_theme": true,
+    "show_locale": true
+  },
+  "hero": {
+    "id": "hero",
+    "title": "AI原生 LLM 驱动的FAE",
+    "highlight_text": "原生 LLM 驱动",
+    "description": "Vector 是<b>大型语言模型原生 FAE</b>，帮助硬件、采购工程师、器件工程师快速选型。<br/>24/7 即时回答 · 50+ 语言 · 近乎零边际成本。",
+    "announcement": {
+      "badge": "全新",
+      "title": "Vector 现已可用于试点部署",
+      "url": "/pricing"
+    },
+    "tip": "捕捉Design-in时刻，就在它们发生之时",
+    "buttons": [
+      {
+        "title": "请求演示",
+        "icon": "Zap",
+        "url": "/pricing",
+        "target": "_self",
+        "variant": "default"
+      },
+      {
+        "title": "阅读文档",
+        "icon": "BookOpenText",
+        "url": "/docs",
+        "target": "_blank",
+        "variant": "outline"
+      }
+    ],
+    "show_avatars": true,
+    "avatars_tip": "服务全球大众市场的团队信赖",
+    "show_award": false,
+    "image": {
+      "src": "https://picsum.photos/1200/800?random=1",
+      "alt": "hero",
+      "width": 1200,
+      "height": 800
+    },
+    "image_invert": {
+      "src": "https://picsum.photos/1200/800?random=2",
+      "alt": "hero",
+      "width": 1200,
+      "height": 800
+    },
+    "background_image": {
+      "src": "/imgs/bg/tree.jpg",
+      "alt": "hero"
+    }
+  },
+  "logos": {
+    "title": "构建为在团队和市场中扩展半导体支持",
+    "items": [
+      {
+        "title": "数据表",
+        "image": {
+          "src": "https://picsum.photos/200?random=10",
+          "alt": "数据表"
+        }
+      },
+      {
+        "title": "应用笔记",
+        "image": {
+          "src": "https://picsum.photos/200?random=11",
+          "alt": "应用笔记"
+        }
+      },
+      {
+        "title": "参考设计",
+        "image": {
+          "src": "https://picsum.photos/200?random=12",
+          "alt": "参考设计"
+        }
+      },
+      {
+        "title": "BOM 与备选方案",
+        "image": {
+          "src": "https://picsum.photos/200?random=13",
+          "alt": "BOM 与备选方案"
+        }
+      },
+      {
+        "title": "全球支持",
+        "image": {
+          "src": "https://picsum.photos/200?random=14",
+          "alt": "全球支持"
+        }
+      }
+    ]
+  },
+  "introduce": {
+    "block": "features-list",
+    "id": "introduce",
+    "title": "Vector 是什么？",
+    "label": "产品简介",
+    "description": "Vector 是AI 原生 LLM 驱动的 FAE，服务于硬件研发、采购、器件工程师。它激活您的技术知识库，为全球工程师即时提供专家级答案 —— 全天候、24/7。",
+    "image": {
+      "src": "https://picsum.photos/1200/800?random=20",
+      "alt": "introduce"
+    },
+    "items": [
+      {
+        "title": "深度数据表推理",
+        "description": "理解参数、技术文档，在数据手册和应用笔记中提供 FAE 级别的解释。",
+        "icon": "RiNextjsFill",
+        "image": {
+          "src": "https://picsum.photos/800/600?random=21",
+          "alt": "introduce"
+        }
+      },
+      {
+        "title": "跨 SKU 备选方案与 BOM 指导",
+        "description": "推荐替代品并提供明确理由，在设计周期早期锁定 BOM。",
+        "icon": "RiDatabase2Line",
+        "image": {
+          "src": "https://picsum.photos/800/600?random=22",
+          "alt": "introduce"
+        }
+      },
+      {
+        "title": "50+ 语言，一站式全球中心",
+        "description": "工程师用母语提问；Vector 从全球文档中检索并精确回答 —— 无翻译损失。",
+        "icon": "RiCloudyFill",
+        "image": {
+          "src": "https://picsum.photos/800/600?random=23",
+          "alt": "introduce"
+        }
+      },
+      {
+        "title": "全天候，近乎零边际成本",
+        "description": "为大众市场提供一致支持质量，无需增加人员。",
+        "icon": "RiRobot2Line",
+        "image": {
+          "src": "https://picsum.photos/800/600?random=24",
+          "alt": "introduce"
+        }
+      }
+    ],
+    "className": "bg-muted"
+  },
+  "benefits": {
+    "block": "features-accordion",
+    "id": "benefits",
+    "title": "团队为何选择 Vector",
+    "label": "产品优势",
+    "description": "Vector 将技术支持从成本中心转化为设计导入增长引擎 —— 适用于 KA 和大众市场。",
+    "items": [
+      {
+        "title": "超越顶级 KA 的 FAE 专业知识扩展",
+        "description": "为数千工程师提供一致的专家级指导，无需让您的资深 FAE 应接不暇。",
+        "icon": "RiNextjsFill",
+        "image": {
+          "src": "https://picsum.photos/800/600?random=30",
+          "alt": "benefits"
+        }
+      },
+      {
+        "title": "捕捉意图时刻",
+        "description": "在决策制定的确切时间提供即时答案，减少流失并防止设计导入转向竞争对手。",
+        "icon": "RiClapperboardAiLine",
+        "image": {
+          "src": "https://picsum.photos/800/600?random=31",
+          "alt": "benefits"
+        }
+      },
+      {
+        "title": "从支持到营收",
+        "description": "通过 AI 驱动指导缩短取样时间、提高转化率，并更早锁定 BOM —— 跨越整个设计周期。",
+        "icon": "RiCodeFill",
+        "image": {
+          "src": "https://picsum.photos/800/600?random=32",
+          "alt": "benefits"
+        }
+      }
+    ]
+  },
+  "usage": {
+    "block": "features-step",
+    "id": "usage",
+    "title": "部署 Vector 的四个步骤",
+    "description": "数周内启动原生 LLM 驱动的 FAE —— 而非数月：",
+    "image": {
+      "src": "https://picsum.photos/800/600?random=40",
+      "alt": "usage"
+    },
+    "image_position": "left",
+    "text_align": "center",
+    "items": [
+      {
+        "title": "连接知识源",
+        "description": "导入数据表、应用笔记、FAQ、参考设计，以及内部手册与知识库。",
+        "image": {
+          "src": "https://picsum.photos/800/600?random=41",
+          "alt": "usage"
+        }
+      },
+      {
+        "title": "配置产品与分类体系",
+        "description": "映射 SKU、系列与关键属性，让 Vector 能准确对比器件并推荐备选方案。",
+        "image": {
+          "src": "https://picsum.photos/800/600?random=42",
+          "alt": "usage"
+        }
+      },
+      {
+        "title": "在工程师提问处无处不在地嵌入",
+        "description": "部署到文档站、分销商门户、社区与内部工具 —— 同时提供 API 与小组件。",
+        "image": {
+          "src": "https://picsum.photos/800/600?random=43",
+          "alt": "usage"
+        }
+      },
+      {
+        "title": "度量与持续改进",
+        "description": "跟踪意图、话题与转化信号，持续改进答案并解锁更多设计导入。",
+        "image": {
+          "src": "https://picsum.photos/800/600?random=44",
+          "alt": "usage"
+        }
+      }
+    ],
+    "className": "bg-muted"
+  },
+  "features": {
+    "id": "features",
+    "title": "核心功能特性",
+    "description": "大规模运行原生 LLM 驱动 FAE 所需的一切工具。",
+    "items": [
+      {
+        "title": "FAE 级问答",
+        "description": "以清晰推理与引用来源文档的方式，回答复杂选型与设计问题。",
+        "icon": "RiNextjsFill"
+      },
+      {
+        "title": "文档搜索 API",
+        "description": "对数据表与应用笔记进行程序化搜索，为你的应用与门户提供能力。",
+        "icon": "RiKey2Fill"
+      },
+      {
+        "title": "SKU 规模知识图谱",
+        "description": "连接系列、引脚兼容、备选方案与约束条件，覆盖海量目录。",
+        "icon": "RiDatabase2Line"
+      },
+      {
+        "title": "全天候全球支持",
+        "description": "跨时区为工程师提供一致高质量服务 —— 24/7。",
+        "icon": "RiCloudy2Fill"
+      },
+      {
+        "title": "意图与转化分析",
+        "description": "洞察工程师想完成什么、在哪流失、哪些因素驱动取样与订单。",
+        "icon": "RiBarChart2Line"
+      },
+      {
+        "title": "企业级控制",
+        "description": "支持 SSO、访问控制、审计日志与多种部署方式，便于安全落地。",
+        "icon": "RiRobot2Line"
+      }
+    ]
+  },
+  "stats": {
+    "id": "stats",
+    "title": "专为全球规模而设计",
+    "description": "同时服务顶级 KA 和全球长尾市场。",
+    "items": [
+      {
+        "title": "50+",
+        "description": "种语言"
+      },
+      {
+        "title": "24/7",
+        "description": "全天候"
+      },
+      {
+        "title": "SKU 规模",
+        "description": "目录覆盖"
+      }
+    ],
+    "className": "bg-muted"
+  },
+  "testimonials": {
+    "id": "testimonials",
+    "title": "团队怎么说",
+    "description": "早期试点显示更快的设计决策与更低的支持负载。",
+    "items": [
+      {
+        "name": "FAE 负责人",
+        "role": "半导体厂商",
+        "quote": "Vector 能即时处理长尾问题，让我们的资深 FAE 聚焦在最有影响力的客户与项目上。",
+        "image": {
+          "src": "https://picsum.photos/200?random=50",
+          "alt": "testimonial 1"
+        }
+      },
+      {
+        "name": "硬件工程师",
+        "role": "消费电子",
+        "quote": "就像随时有专家待命。我在实验室里就能拿到答案，而不是两天之后。",
+        "image": {
+          "src": "https://picsum.photos/200?random=51",
+          "alt": "testimonial 2"
+        }
+      },
+      {
+        "name": "渠道 PM",
+        "role": "分销渠道伙伴",
+        "quote": "我们无需增加人手就能支持更多全球工程师，并且从文档流量带来更多取样请求。",
+        "image": {
+          "src": "https://picsum.photos/200?random=52",
+          "alt": "testimonial 3"
+        }
+      }
+    ]
+  },
+  "faq": {
+    "id": "faq",
+    "title": "常见问题",
+    "description": "还有问题？和我们聊聊。",
+    "tip": "没找到想要的答案？<a href='/pricing' class='text-primary font-medium hover:underline'>请求演示</a>，我们会带你完成一次试点落地。",
+    "items": [
+      {
+        "question": "“原生 LLM 驱动的 FAE”是什么意思？",
+        "answer": "Vector 不是在传统支持流程上“加一点 AI”。它是围绕大模型重新定义的 FAE 角色：能阅读数据表、跨技术文档推理，并在设计导入的关键时刻给出指导。"
+      },
+      {
+        "question": "Vector 可以学习哪些内容？",
+        "answer": "数据表、应用笔记、参考设计、FAQ、培训材料和内部手册。Vector 也可以配置 SKU 分类体系和替代器件映射。"
+      },
+      {
+        "question": "Vector 能否支持多语言的全球客户？",
+        "answer": "可以。Vector 支持 50+ 语言。工程师可用母语提问；Vector 从你的文档中检索信息，并以技术准确性作答。"
+      },
+      {
+        "question": "Vector 可以部署在哪里？",
+        "answer": "常见部署包括文档站点、分销商门户、社区论坛和内部支持工具。Vector 可通过小组件嵌入，并可通过 API 进行程序化访问。"
+      },
+      {
+        "question": "Vector 如何帮助“增收”，而不仅是“降本”？",
+        "answer": "Vector 在意图发生的瞬间提供即时答案，减少流失；推荐备选方案防止转向竞品；缩短取样周期——提升从文档流量到设计赢单的转化。"
+      },
+      {
+        "question": "如何处理安全与访问控制？",
+        "answer": "Vector 支持企业级能力，例如 SSO、访问控制和审计日志。部署方式也可按你的安全需求进行定制。"
+      }
+    ]
+  },
+  "cta": {
+    "id": "cta",
+    "title": "将支持转化为设计导入增长",
+    "description": "部署原生 LLM 驱动的 FAE，为全球工程师提供 24/7 服务，并自动捕捉更多设计导入。",
+    "buttons": [
+      {
+        "title": "请求演示",
+        "url": "/pricing",
+        "target": "_self",
+        "icon": "Zap"
+      },
+      {
+        "title": "阅读文档",
+        "url": "/docs",
+        "target": "_blank",
+        "variant": "outline",
+        "icon": "BookOpenText"
+      }
+    ],
+    "className": "bg-muted"
+  },
+  "subscribe": {
+    "id": "subscribe",
+    "title": "获取 Vector 更新",
+    "description": "产品更新、试点案例，以及设计导入策略。",
+    "submit": {
+      "input": {
+        "placeholder": "输入邮箱"
+      },
+      "button": {
+        "title": "订阅"
+      },
+      "action": "/api/subscribe"
+    },
+    "className": "bg-muted"
+  },
+  "footer": {
+    "id": "footer",
+    "brand": {
+      "title": "Vector",
+      "description": "Vector 是半导体设计导入的原生 LLM 驱动 FAE —— 以近乎零边际成本为全球工程师提供 24/7 专家级技术支持。",
+      "logo": {
+        "src": "/logo.png",
+        "alt": "Vector",
+        "width": 100,
+        "height": 100
+      },
+      "url": "/"
+    },
+    "nav": {
+      "items": [
+        {
+          "title": "产品",
+          "children": [
+            {
+              "title": "功能特点",
+              "url": "/#features",
+              "target": "_self"
+            },
+            {
+              "title": "应用场景",
+              "url": "/#benefits",
+              "target": "_self"
+            },
+            {
+              "title": "定价",
+              "url": "/pricing",
+              "target": "_self"
+            }
+          ]
+        },
+        {
+          "title": "资源",
+          "children": [
+            {
+              "title": "文档",
+              "url": "/docs",
+              "target": "_self"
+            },
+            {
+              "title": "博客",
+              "url": "/blog",
+              "target": "_self"
+            },
+            {
+              "title": "工程师对话",
+              "url": "/chat",
+              "target": "_self"
+            }
+          ]
+        },
+        {
+          "title": "公司",
+          "children": [
+            {
+              "title": "更新",
+              "url": "/updates",
+              "target": "_self"
+            },
+            {
+              "title": "隐私政策",
+              "url": "/privacy-policy",
+              "target": "_self"
+            },
+            {
+              "title": "服务条款",
+              "url": "/terms-of-service",
+              "target": "_self"
+            }
+          ]
+        }
+      ]
+    },
+    "social": {
+      "items": [
+        {
+          "title": "X",
+          "icon": "RiTwitterXFill",
+          "url": "https://x.com/your-app-name",
+          "target": "_blank"
+        },
+        {
+          "title": "Github",
+          "icon": "Github",
+          "url": "https://github.com/your-app-name",
+          "target": "_blank"
+        },
+        {
+          "title": "Discord",
+          "icon": "RiDiscordFill",
+          "url": "https://discord.gg/your-app-name",
+          "target": "_blank"
+        },
+        {
+          "title": "邮箱",
+          "icon": "Mail",
+          "url": "mailto:support@your-domain.com",
+          "target": "_self"
+        }
+      ]
+    },
+    "agreement": {
+      "items": [
+        {
+          "title": "隐私政策",
+          "url": "/privacy-policy"
+        },
+        {
+          "title": "服务条款",
+          "url": "/terms-of-service"
+        }
+      ]
+    },
+    "show_theme": true,
+    "show_locale": false
+  }
+}

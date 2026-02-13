@@ -1,6 +1,6 @@
 # Harvey
 
-[Harvey](https://1code.dev)
+[Harvey](https://harvey.dev)
 
 Best UI for Claude Code with local and remote agent execution.
 
@@ -92,7 +92,7 @@ bun run package:mac  # or package:win, package:linux
 
 ### Option 2: Subscribe to Harvey (recommended)
 
-Get pre-built releases + background agents support by subscribing at [1code.dev](https://1code.dev).
+Get pre-built releases + background agents support by subscribing at [harvey.dev](https://harvey.dev).
 
 Your subscription helps us maintain and improve Harvey.
 

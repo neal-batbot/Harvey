@@ -7,8 +7,8 @@ let cachedApiBase: string | null = null
 
 async function getApiBase(): Promise<string> {
   if (!cachedApiBase) {
-    // Uses MAIN_VITE_API_URL in dev, "https://21st.dev" in production
-    cachedApiBase = await window.desktopApi?.getApiBaseUrl() || "https://21st.dev"
+    // Uses backend URL resolved by main process (with env overrides)
+    cachedApiBase = await window.desktopApi?.getApiBaseUrl() || "https://api.harvey.dev"
   }
   return cachedApiBase
 }

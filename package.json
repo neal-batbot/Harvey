@@ -1,11 +1,11 @@
 {
-  "name": "21st-desktop",
+  "name": "harvey-desktop",
   "version": "0.0.60-beta.2",
   "private": true,
-  "description": "1Code - UI for parallel work with AI agents",
+  "description": "Harvey - UI for parallel work with AI agents",
   "author": {
-    "name": "21st.dev",
-    "email": "support@21st.dev"
+    "name": "Harvey",
+    "email": "support@harvey.dev"
   },
   "main": "out/main/index.js",
   "scripts": {
@@ -31,6 +31,10 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "test": "bun test",
+    "test:devkit": "bun test tests/devkit/",
+    "test:harvey-api": "bun test tests/harvey-api/",
+    "test:e2e": "node scripts/web-chat-smoke.mjs",
+    "test:all": "bun test && bun test tests/devkit/ && bun test tests/harvey-api/",
     "ts:check": "tsgo --noEmit",
     "postinstall": "node -e \"if(!process.env.VERCEL){require('child_process').execSync('electron-rebuild -f -w better-sqlite3,node-pty',{stdio:'inherit'})}\""
   },
@@ -138,11 +142,11 @@
   },
   "build": {
     "appId": "dev.21st.agents",
-    "productName": "1Code",
+    "productName": "Harvey",
     "npmRebuild": true,
     "protocols": [
       {
-        "name": "1Code",
+        "name": "Harvey",
         "schemes": [
           "twentyfirst-agents"
         ]
@@ -202,7 +206,7 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "1Code needs microphone access for voice dictation"
+        "NSMicrophoneUsageDescription": "Harvey needs microphone access for voice dictation"
       }
     },
     "dmg": {
@@ -248,7 +252,7 @@
     },
     "publish": {
       "provider": "generic",
-      "url": "https://cdn.21st.dev/releases/desktop"
+      "url": "https://cdn.harvey.dev/releases/desktop"
     }
   },
   "pnpm": {

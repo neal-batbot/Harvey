@@ -26,6 +26,7 @@ import { execWithShellEnv } from "../../git/shell-env"
 import { applyRollbackStash } from "../../git/stash"
 import { checkInternetConnection, checkOllamaStatus } from "../../ollama"
 import { terminalManager } from "../../terminal/manager"
+import { getApiUrl } from "../../config"
 import { publicProcedure, router } from "../index"
 
 type WorktreeSetupFailurePayload = {
@@ -1101,7 +1102,7 @@ export const chatsRouter = router({
           const authManager = getAuthManager()
           const token = await authManager.getValidToken()
           // Use localhost in dev, production otherwise
-          const apiUrl = process.env.NODE_ENV === "development" ? "http://localhost:3000" : "https://21st.dev"
+          const apiUrl = getApiUrl()
 
           if (!token) {
             apiError = "No auth token available"
@@ -1226,7 +1227,7 @@ export const chatsRouter = router({
         // Online - use web API
         const authManager = getAuthManager()
         const token = await authManager.getValidToken()
-        const apiUrl = "https://21st.dev"
+        const apiUrl = getApiUrl()
 
         console.log(
           "[generateSubChatName] Online - calling API with token:",

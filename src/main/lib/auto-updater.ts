@@ -25,8 +25,9 @@ function initAutoUpdaterConfig() {
   autoUpdater.autoRunAppAfterInstall = true // Restart app after install
 }
 
-// CDN base URL for updates
-const CDN_BASE = "https://cdn.21st.dev/releases/desktop"
+// CDN base URL for updates (override with MAIN_VITE_HARVEY_UPDATE_CDN in hosted builds)
+const CDN_BASE =
+  import.meta.env.MAIN_VITE_HARVEY_UPDATE_CDN || "https://cdn.harvey.dev/releases/desktop"
 
 // Minimum interval between update checks (prevent spam on rapid focus/blur)
 const MIN_CHECK_INTERVAL = 60 * 1000 // 1 minute

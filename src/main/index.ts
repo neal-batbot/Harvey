@@ -36,6 +36,7 @@ import {
 } from "./windows/main"
 import { windowManager } from "./windows/window-manager"
 import { startHarveyApiServer } from "./lib/harvey/openai-api"
+import { syncSkillPacksFromDevKit } from "./lib/harvey/skill-packs"
 
 import { IS_DEV, AUTH_SERVER_PORT } from "./constants"
 
@@ -76,17 +77,21 @@ if (app.isPackaged && !IS_DEV) {
 }
 
 // URL configuration (exported for use in other modules)
-// In packaged app, ALWAYS use production URL to prevent localhost leaking into releases
-// In dev mode, allow override via MAIN_VITE_API_URL env variable
+// Priority:
+// 1) MAIN_VITE_HARVEY_BACKEND_URL (new)
+// 2) MAIN_VITE_API_URL (legacy)
+// 3) runtime fallback (dev localhost / prod Harvey API domain)
 export function getBaseUrl(): string {
-  if (app.isPackaged) {
-    return "https://21st.dev"
+  const configured =
+    import.meta.env.MAIN_VITE_HARVEY_BACKEND_URL || import.meta.env.MAIN_VITE_API_URL
+  if (configured) {
+    return configured
   }
-  return import.meta.env.MAIN_VITE_API_URL || "https://21st.dev"
+  return app.isPackaged ? "https://api.harvey.dev" : "http://localhost:3000"
 }
 
 export function getAppUrl(): string {
-  return process.env.ELECTRON_RENDERER_URL || "https://21st.dev/agents"
+  return process.env.ELECTRON_RENDERER_URL || `${getBaseUrl().replace(/\/$/, "")}/agents`
 }
 
 // Auth manager singleton (use the one from auth-manager module)
@@ -315,7 +320,7 @@ const server = createServer((req, res) => {
 <head>
   <meta charset="UTF-8">
   <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}">
-  <title>1Code - Authentication</title>
+  <title>Harvey - Authentication</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     :root {
@@ -399,7 +404,7 @@ const server = createServer((req, res) => {
 <head>
   <meta charset="UTF-8">
   <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}">
-  <title>1Code - MCP Authentication</title>
+  <title>Harvey - MCP Authentication</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     :root {
@@ -571,7 +576,7 @@ if (gotTheLock) {
       app.setAppUserModelId(IS_DEV ? "dev.21st.1code.dev" : "dev.21st.1code")
     }
 
-    console.log(`[App] Starting 1Code${IS_DEV ? " (DEV)" : ""}...`)
+    console.log(`[App] Starting Harvey${IS_DEV ? " (DEV)" : ""}...`)
 
     // Verify protocol registration after app is ready
     // This helps diagnose first-install issues where the protocol isn't recognized yet
@@ -595,10 +600,10 @@ if (gotTheLock) {
 
     // Set About panel options with Claude Code version
     app.setAboutPanelOptions({
-      applicationName: "1Code",
+      applicationName: "Harvey",
       applicationVersion: app.getVersion(),
       version: `Claude Code ${claudeCodeVersion}`,
-      copyright: "Copyright © 2026 21st.dev",
+      copyright: "Copyright © 2026 Harvey",
     })
 
     // Track update availability for menu
@@ -615,7 +620,7 @@ if (gotTheLock) {
         {
           label: app.name,
           submenu: [
-            { role: "about", label: "About 1Code" },
+            { role: "about", label: "About Harvey" },
             {
               label: updateAvailable
                 ? `Update to v${availableVersion}...`
@@ -637,8 +642,8 @@ if (gotTheLock) {
             { type: "separator" },
             {
               label: isCliInstalled()
-                ? "Uninstall '1code' Command..."
-                : "Install '1code' Command in PATH...",
+                ? "Uninstall 'harvey' Command..."
+                : "Install 'harvey' Command in PATH...",
               click: async () => {
                 const { dialog } = await import("electron")
                 if (isCliInstalled()) {
@@ -647,7 +652,7 @@ if (gotTheLock) {
                     dialog.showMessageBox({
                       type: "info",
                       message: "CLI command uninstalled",
-                      detail: "The '1code' command has been removed from your PATH.",
+                      detail: "The 'harvey' command has been removed from your PATH.",
                     })
                     buildMenu()
                   } else {
@@ -660,7 +665,7 @@ if (gotTheLock) {
                       type: "info",
                       message: "CLI command installed",
                       detail:
-                        "You can now use '1code .' in any terminal to open 1Code in that directory.",
+                        "You can now use 'harvey .' in any terminal to open Harvey in that directory.",
                     })
                     buildMenu()
                   } else {
@@ -761,7 +766,7 @@ if (gotTheLock) {
               label: "Learn More",
               click: async () => {
                 const { shell } = await import("electron")
-                await shell.openExternal("https://21st.dev")
+                await shell.openExternal("https://harvey.dev")
               },
             },
           ],
@@ -857,6 +862,18 @@ if (gotTheLock) {
       console.error("[App] Failed to initialize database:", error)
     }
 
+    // Sync enterprise skill packs (optional)
+    if (process.env.HARVEY_DEVKIT_BASE_URL && process.env.HARVEY_SKILL_PACK_ORG_ID) {
+      setTimeout(() => {
+        void syncSkillPacksFromDevKit({
+          baseUrl: process.env.HARVEY_DEVKIT_BASE_URL || "",
+          orgId: process.env.HARVEY_SKILL_PACK_ORG_ID || "",
+          internalKey: process.env.HARVEY_INTERNAL_API_KEY || "",
+          userId: process.env.HARVEY_SKILL_PACK_USER_ID || "",
+        })
+      }, 1500)
+    }
+
     if (shouldStartHarveyApi) {
       harveyApiServer = startHarveyApiServer(HARVEY_API_PORT)
     }
@@ -888,7 +905,7 @@ if (gotTheLock) {
       }
     }, 3000)
 
-    // Handle directory argument from CLI (e.g., `1code /path/to/project`)
+    // Handle directory argument from CLI (e.g., `harvey /path/to/project`)
     parseLaunchDirectory()
 
     // Handle deep link from app launch (Windows/Linux)

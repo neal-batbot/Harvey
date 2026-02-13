@@ -1,0 +1,242 @@
+{
+  "metadata": {
+    "title": "价格",
+    "description": "选择方案，立即开始"
+  },
+  "pricing": {
+    "id": "pricing",
+    "sr_only_title": "IC智能客服定价表",
+    "title": "价格",
+    "description": "让每一位硬件、采购、器件工程师都能快速、高效地提升选型效率。",
+    "groups": [
+      {
+        "name": "monthly",
+        "title": "按月付费",
+        "is_featured": true
+      },
+      {
+        "name": "yearly",
+        "title": "按年付费",
+        "label": "立省30%"
+      },
+      {
+        "name": "enterprise",
+        "title": "企业定制"
+      }
+    ],
+    "items": [
+      {
+        "title": "基础版",
+        "description": "适合日常查询芯片资料的工程师。",
+        "features_title": "包含",
+        "features": [
+          "每月 100 次智能问答",
+          "覆盖TI 2W+芯片原厂数据手册",
+          "Datasheet 技术参数查询",
+          "选型推荐与替代料建议",
+          "中英文问答支持",
+          "历史对话记录保存"
+        ],
+        "interval": "month",
+        "amount": 990,
+        "currency": "USD",
+        "price": "$9.9",
+        "original_price": "$19",
+        "currencies": [
+          {
+            "currency": "CNY",
+            "amount": 1900,
+            "price": "¥19",
+            "original_price": "¥39",
+            "payment_providers": ["stripe"]
+          }
+        ],
+        "unit": "/ 月",
+        "is_featured": false,
+        "tip": "每天不到1块钱，告别翻手册的烦恼！",
+        "button": {
+          "title": "立即开通",
+          "url": "/#pricing",
+          "icon": "RiFlashlightFill"
+        },
+        "product_id": "basic-monthly",
+        "product_name": "IC智能客服基础版（月付）",
+        "credits": 100,
+        "valid_days": 30,
+        "group": "monthly"
+      },
+      {
+        "title": "专业版",
+        "description": "适合高频使用、深度研发的工程师。",
+        "label": "热门",
+        "features_title": "包含基础版功能，此外",
+        "features": [
+          "每月 500 次智能问答",
+          "覆盖更全面的芯片原厂资料",
+          "电气特性、时序参数深度解析",
+          "应用电路设计参考",
+          "Pin-to-Pin 兼容替代方案",
+          "优先响应速度",
+          "专属工程师社群"
+        ],
+        "interval": "month",
+        "amount": 4900,
+        "currency": "USD",
+        "price": "$49",
+        "original_price": "$79",
+        "currencies": [
+          {
+            "currency": "CNY",
+            "amount": 9900,
+            "price": "¥99",
+            "original_price": "¥159",
+            "payment_providers": ["stripe"]
+          }
+        ],
+        "unit": "/ 月",
+        "is_featured": true,
+        "tip": "深度研发必备，省下翻资料的时间专注设计！",
+        "button": {
+          "title": "立即开通",
+          "url": "/#pricing",
+          "icon": "RiFlashlightFill"
+        },
+        "product_id": "pro-monthly",
+        "product_name": "IC智能客服专业版（月付）",
+        "credits": 500,
+        "valid_days": 30,
+        "group": "monthly"
+      },
+      {
+        "title": "基础版",
+        "description": "适合日常查询芯片资料的工程师。",
+        "features_title": "包含",
+        "features": [
+          "每年 1500 次智能问答",
+          "覆盖TI 2W+芯片原厂数据手册",
+          "Datasheet 技术参数查询",
+          "选型推荐与替代料建议",
+          "中英文问答支持",
+          "历史对话记录保存"
+        ],
+        "interval": "year",
+        "amount": 7900,
+        "currency": "USD",
+        "price": "$79",
+        "original_price": "$118",
+        "currencies": [
+          {
+            "currency": "CNY",
+            "amount": 15800,
+            "price": "¥158",
+            "original_price": "¥228",
+            "payment_providers": ["stripe"]
+          }
+        ],
+        "unit": "/ 年",
+        "is_featured": false,
+        "tip": "年付省30%，约¥13/月！",
+        "button": {
+          "title": "立即开通",
+          "url": "/#pricing",
+          "icon": "RiFlashlightFill"
+        },
+        "product_id": "basic-yearly",
+        "product_name": "IC智能客服基础版（年付）",
+        "credits": 1500,
+        "valid_days": 365,
+        "group": "yearly",
+        "plan_name": "基础版"
+      },
+      {
+        "title": "专业版",
+        "description": "适合高频使用、深度研发的工程师。",
+        "label": "超值",
+        "features_title": "包含基础版功能，此外",
+        "features": [
+          "每年 8000 次智能问答",
+          "覆盖更全面的芯片原厂资料",
+          "电气特性、时序参数深度解析",
+          "应用电路设计参考",
+          "Pin-to-Pin 兼容替代方案",
+          "优先响应速度",
+          "专属工程师社群"
+        ],
+        "interval": "year",
+        "amount": 39900,
+        "currency": "USD",
+        "price": "$399",
+        "original_price": "$588",
+        "currencies": [
+          {
+            "currency": "CNY",
+            "amount": 79800,
+            "price": "¥798",
+            "original_price": "¥1188",
+            "payment_providers": ["stripe"]
+          }
+        ],
+        "unit": "/ 年",
+        "is_featured": true,
+        "tip": "年付省33%，约¥66/月，研发团队首选！",
+        "button": {
+          "title": "立即开通",
+          "url": "/#pricing",
+          "icon": "RiFlashlightFill"
+        },
+        "product_id": "pro-yearly",
+        "product_name": "IC智能客服专业版（年付）",
+        "credits": 8000,
+        "valid_days": 365,
+        "group": "yearly",
+        "plan_name": "专业版"
+      },
+      {
+        "title": "企业定制版",
+        "description": "为您的企业打造专属芯片选型助手。",
+        "features_title": "企业专属权益",
+        "features": [
+          "无限问答次数",
+          "导入企业专属芯片库/BOM清单",
+          "支持私有化部署",
+          "对接企业内部 ERP/PLM 系统",
+          "多人团队协作账号",
+          "定制化原厂资料爬取与更新",
+          "专属技术支持与培训",
+          "API 接口集成"
+        ],
+        "interval": "one-time",
+        "amount": 0,
+        "currency": "USD",
+        "price": "联系我们",
+        "original_price": "",
+        "currencies": [
+          {
+            "currency": "CNY",
+            "amount": 0,
+            "price": "联系我们",
+            "original_price": "",
+            "payment_providers": []
+          }
+        ],
+        "unit": "",
+        "is_featured": false,
+        "tip": "为企业量身定制，让整个研发团队效率翻倍！",
+        "button": {
+          "title": "预约演示",
+          "url": "/#pricing",
+          "icon": "RiCustomerService2Fill"
+        },
+        "product_id": "enterprise",
+        "product_name": "IC智能客服企业定制版",
+        "credits": 0,
+        "valid_days": 0,
+        "group": "enterprise"
+      }
+    ]
+  },
+  "page": {
+    "current_plan": "当前方案",
+    "processing": "处理中"
+  }
+}

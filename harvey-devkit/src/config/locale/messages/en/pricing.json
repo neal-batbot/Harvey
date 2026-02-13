@@ -1,0 +1,242 @@
+{
+  "metadata": {
+    "title": "Pricing",
+    "description": "Start with a plan"
+  },
+  "pricing": {
+    "id": "pricing",
+    "sr_only_title": "IC Smart Assistant Pricing",
+    "title": "Pricing",
+    "description": "Empowering hardware engineers to quickly access chip datasheets and improve component selection efficiency.",
+    "groups": [
+      {
+        "name": "monthly",
+        "title": "Monthly",
+        "is_featured": true
+      },
+      {
+        "name": "yearly",
+        "title": "Annually",
+        "label": "Save 30%"
+      },
+      {
+        "name": "enterprise",
+        "title": "Enterprise"
+      }
+    ],
+    "items": [
+      {
+        "title": "Basic",
+        "description": "For engineers who occasionally query chip datasheets.",
+        "features_title": "Includes",
+        "features": [
+          "100 AI queries per month",
+          "Coverage of TI 2W+ chip datasheets",
+          "Datasheet parameter lookup",
+          "Component selection & alternatives",
+          "Chinese & English support",
+          "Chat history saved"
+        ],
+        "interval": "month",
+        "amount": 990,
+        "currency": "USD",
+        "price": "$9.9",
+        "original_price": "$19",
+        "currencies": [
+          {
+            "currency": "CNY",
+            "amount": 1900,
+            "price": "¥19",
+            "original_price": "¥39",
+            "payment_providers": ["stripe"]
+          }
+        ],
+        "unit": "/ month",
+        "is_featured": false,
+        "tip": "Less than $0.35/day, say goodbye to manual datasheet lookup!",
+        "button": {
+          "title": "Get Started",
+          "url": "/#pricing",
+          "icon": "RiFlashlightFill"
+        },
+        "product_id": "basic-monthly",
+        "product_name": "IC Smart Assistant Basic (Monthly)",
+        "credits": 100,
+        "valid_days": 30,
+        "group": "monthly"
+      },
+      {
+        "title": "Pro",
+        "description": "For engineers with high-frequency usage and deep R&D needs.",
+        "label": "Popular",
+        "features_title": "Everything in Basic, plus",
+        "features": [
+          "500 AI queries per month",
+          "More comprehensive chip datasheet coverage",
+          "Electrical characteristics & timing analysis",
+          "Application circuit design reference",
+          "Pin-to-Pin compatible alternatives",
+          "Priority response speed",
+          "Exclusive engineer community"
+        ],
+        "interval": "month",
+        "amount": 4900,
+        "currency": "USD",
+        "price": "$49",
+        "original_price": "$79",
+        "currencies": [
+          {
+            "currency": "CNY",
+            "amount": 9900,
+            "price": "¥99",
+            "original_price": "¥159",
+            "payment_providers": ["stripe"]
+          }
+        ],
+        "unit": "/ month",
+        "is_featured": true,
+        "tip": "Essential for deep R&D, save time on documentation!",
+        "button": {
+          "title": "Get Started",
+          "url": "/#pricing",
+          "icon": "RiFlashlightFill"
+        },
+        "product_id": "pro-monthly",
+        "product_name": "IC Smart Assistant Pro (Monthly)",
+        "credits": 500,
+        "valid_days": 30,
+        "group": "monthly"
+      },
+      {
+        "title": "Basic",
+        "description": "For engineers who occasionally query chip datasheets.",
+        "features_title": "Includes",
+        "features": [
+          "1500 AI queries per year",
+          "Coverage of TI 2W+ chip datasheets",
+          "Datasheet parameter lookup",
+          "Component selection & alternatives",
+          "Chinese & English support",
+          "Chat history saved"
+        ],
+        "interval": "year",
+        "amount": 7900,
+        "currency": "USD",
+        "price": "$79",
+        "original_price": "$118",
+        "currencies": [
+          {
+            "currency": "CNY",
+            "amount": 15800,
+            "price": "¥158",
+            "original_price": "¥228",
+            "payment_providers": ["stripe"]
+          }
+        ],
+        "unit": "/ year",
+        "is_featured": false,
+        "tip": "Save 30% annually, ~$6.5/month!",
+        "button": {
+          "title": "Get Started",
+          "url": "/#pricing",
+          "icon": "RiFlashlightFill"
+        },
+        "product_id": "basic-yearly",
+        "product_name": "IC Smart Assistant Basic (Annually)",
+        "credits": 1500,
+        "valid_days": 365,
+        "group": "yearly",
+        "plan_name": "Basic"
+      },
+      {
+        "title": "Pro",
+        "description": "For engineers with high-frequency usage and deep R&D needs.",
+        "label": "Best Value",
+        "features_title": "Everything in Basic, plus",
+        "features": [
+          "8000 AI queries per year",
+          "More comprehensive chip datasheet coverage",
+          "Electrical characteristics & timing analysis",
+          "Application circuit design reference",
+          "Pin-to-Pin compatible alternatives",
+          "Priority response speed",
+          "Exclusive engineer community"
+        ],
+        "interval": "year",
+        "amount": 39900,
+        "currency": "USD",
+        "price": "$399",
+        "original_price": "$588",
+        "currencies": [
+          {
+            "currency": "CNY",
+            "amount": 79800,
+            "price": "¥798",
+            "original_price": "¥1188",
+            "payment_providers": ["stripe"]
+          }
+        ],
+        "unit": "/ year",
+        "is_featured": true,
+        "tip": "Save 33% annually, ~$33/month, best for R&D teams!",
+        "button": {
+          "title": "Get Started",
+          "url": "/#pricing",
+          "icon": "RiFlashlightFill"
+        },
+        "product_id": "pro-yearly",
+        "product_name": "IC Smart Assistant Pro (Annually)",
+        "credits": 8000,
+        "valid_days": 365,
+        "group": "yearly",
+        "plan_name": "Pro"
+      },
+      {
+        "title": "Enterprise",
+        "description": "Custom chip selection assistant for your enterprise.",
+        "features_title": "Enterprise Benefits",
+        "features": [
+          "Unlimited AI queries",
+          "Import your own chip library/BOM",
+          "Private deployment support",
+          "ERP/PLM system integration",
+          "Multi-user team collaboration",
+          "Custom datasheet crawling & updates",
+          "Dedicated technical support & training",
+          "API integration"
+        ],
+        "interval": "one-time",
+        "amount": 0,
+        "currency": "USD",
+        "price": "Contact Us",
+        "original_price": "",
+        "currencies": [
+          {
+            "currency": "CNY",
+            "amount": 0,
+            "price": "Contact Us",
+            "original_price": "",
+            "payment_providers": []
+          }
+        ],
+        "unit": "",
+        "is_featured": false,
+        "tip": "Tailor-made for enterprises, double your R&D team's efficiency!",
+        "button": {
+          "title": "Book a Demo",
+          "url": "/#pricing",
+          "icon": "RiCustomerService2Fill"
+        },
+        "product_id": "enterprise",
+        "product_name": "IC Smart Assistant Enterprise",
+        "credits": 0,
+        "valid_days": 0,
+        "group": "enterprise"
+      }
+    ]
+  },
+  "page": {
+    "current_plan": "Current Plan",
+    "processing": "Processing"
+  }
+}

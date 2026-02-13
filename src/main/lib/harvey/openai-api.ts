@@ -24,6 +24,70 @@ import { applyHarveySdkGuards } from "./sdk-adapter"
 import { createAppRouter } from "../trpc/routers"
 import { getWebAppHtml, getWebAppJs } from "./web-playground"
 
+const DEVKIT_BASE_URL = process.env.HARVEY_DEVKIT_BASE_URL || ""
+const DEVKIT_INTERNAL_KEY = process.env.HARVEY_INTERNAL_API_KEY || ""
+const CREDIT_CHECK_ENABLED = process.env.HARVEY_CREDIT_CHECK !== "false"
+
+async function fetchDevKit(
+  path: string,
+  options: RequestInit & { userId?: string } = {},
+): Promise<Response | null> {
+  if (!DEVKIT_BASE_URL || !DEVKIT_INTERNAL_KEY) return null
+  const url = `${DEVKIT_BASE_URL.replace(/\/$/, "")}${path}`
+  const headers = {
+    ...(options.headers || {}),
+    "x-harvey-internal-key": DEVKIT_INTERNAL_KEY,
+    ...(options.userId ? { "x-harvey-user-id": options.userId } : {}),
+  }
+  return fetch(url, { ...options, headers })
+}
+
+async function ensureCredits(userId: string): Promise<number | null> {
+  if (!CREDIT_CHECK_ENABLED) return null
+  const response = await fetchDevKit("/api/user/get-user-credits", {
+    method: "POST",
+    userId,
+  })
+  if (!response) return null
+  if (!response.ok) {
+    throw new Error(`Harvey DevKit credit check failed: ${response.status}`)
+  }
+  const data: any = await response.json().catch(() => ({}))
+  const remaining = Number(data?.data?.remainingCredits ?? data?.remainingCredits ?? 0)
+  if (!Number.isFinite(remaining) || remaining <= 0) {
+    const error = new Error("Insufficient credits")
+    ;(error as any).code = 402
+    throw error
+  }
+  return remaining
+}
+
+async function consumeCredits(input: {
+  userId: string
+  credits: number
+  scene?: string
+  metadata?: Record<string, unknown>
+  organizationId?: string
+}): Promise<void> {
+  if (!CREDIT_CHECK_ENABLED) return
+  const response = await fetchDevKit("/api/credits/consume", {
+    method: "POST",
+    userId: input.userId,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      credits: input.credits,
+      scene: input.scene,
+      metadata: input.metadata,
+      organizationId: input.organizationId,
+    }),
+  })
+  if (!response) return
+  if (!response.ok) {
+    const text = await response.text().catch(() => "")
+    console.warn("[Harvey API] credit consume failed:", response.status, text)
+  }
+}
+
 function readJsonBody(req: http.IncomingMessage): Promise<any> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
@@ -323,7 +387,7 @@ function createHarveyServer() {
 
   return http.createServer(async (req, res) => {
     const method = req.method || "GET"
-    const requestUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`)
+    const requestUrl = new URL(req.url || "/", "http://localhost")
 
     try {
       if (requestUrl.pathname === "/web") {
@@ -853,6 +917,8 @@ function createHarveyServer() {
       if (method === "POST" && requestUrl.pathname === "/v1/chat/completions") {
         const auth = await applyHarveySdkGuards({ headers: req.headers })
         const body = await readJsonBody(req)
+        const creditScene = body?.metadata?.credit_scene || "ai_agent_session"
+        const creditsToConsume = Number(body?.metadata?.credits || 1)
 
         const model = body.model || defaultModel
         const stream = body.stream === true
@@ -865,6 +931,15 @@ function createHarveyServer() {
           workspacePath: auth.workspacePath,
           mode: body.metadata?.mode || "agent",
         })
+
+        try {
+          await ensureCredits(auth.userId)
+        } catch (error: any) {
+          if (error?.code === 402) {
+            return writeJson(res, 402, { error: { message: "Insufficient credits" } })
+          }
+          throw error
+        }
 
         const observable: any = await startClaudeStream({
           chatId: session.chatId,
@@ -886,6 +961,7 @@ function createHarveyServer() {
           res.setHeader("connection", "keep-alive")
 
           let sentRole = false
+          let consumed = false
           let metadata: Record<string, unknown> = {
             chat_id: session.chatId,
             sub_chat_id: session.subChatId,
@@ -921,6 +997,16 @@ function createHarveyServer() {
               }
 
               if (chunk?.type === "finish" || chunk?.type === "error") {
+                if (!consumed && chunk?.type === "finish") {
+                  consumed = true
+                  void consumeCredits({
+                    userId: auth.userId,
+                    credits: creditsToConsume,
+                    scene: creditScene,
+                    organizationId: auth.tenantId,
+                    metadata: { chat_id: session.chatId, sub_chat_id: session.subChatId },
+                  })
+                }
                 writeSse(res, {
                   ...buildChatChunk({ id: completionId, model, finishReason: "stop" }),
                   harvey_metadata: metadata,
@@ -976,6 +1062,13 @@ function createHarveyServer() {
         })
 
         const payload = buildChatCompletion(completionId, model, textParts.join(""))
+        await consumeCredits({
+          userId: auth.userId,
+          credits: creditsToConsume,
+          scene: creditScene,
+          organizationId: auth.tenantId,
+          metadata: { chat_id: session.chatId, sub_chat_id: session.subChatId },
+        })
         return writeJson(res, 200, {
           ...payload,
           harvey_metadata: {
@@ -992,6 +1085,8 @@ function createHarveyServer() {
         const body = await readJsonBody(req)
         const model = body.model || defaultModel
         const stream = body.stream === true
+        const creditScene = body?.metadata?.credit_scene || "ai_agent_session"
+        const creditsToConsume = Number(body?.metadata?.credits || 1)
 
         const messages = Array.isArray(body.input)
           ? body.input
@@ -1006,6 +1101,15 @@ function createHarveyServer() {
           workspacePath: auth.workspacePath,
           mode: body.metadata?.mode || "agent",
         })
+
+        try {
+          await ensureCredits(auth.userId)
+        } catch (error: any) {
+          if (error?.code === 402) {
+            return writeJson(res, 402, { error: { message: "Insufficient credits" } })
+          }
+          throw error
+        }
 
         const observable: any = await startClaudeStream({
           chatId: session.chatId,
@@ -1041,6 +1145,13 @@ function createHarveyServer() {
               }
 
               if (chunk?.type === "finish") {
+                void consumeCredits({
+                  userId: auth.userId,
+                  credits: creditsToConsume,
+                  scene: creditScene,
+                  organizationId: auth.tenantId,
+                  metadata: { chat_id: session.chatId, sub_chat_id: session.subChatId },
+                })
                 writeSse(
                   res,
                   buildResponseEvent("response.completed", {
@@ -1115,6 +1226,13 @@ function createHarveyServer() {
           })
         })
 
+        await consumeCredits({
+          userId: auth.userId,
+          credits: creditsToConsume,
+          scene: creditScene,
+          organizationId: auth.tenantId,
+          metadata: { chat_id: session.chatId, sub_chat_id: session.subChatId },
+        })
         return writeJson(res, 200, {
           ...buildResponseObject(responseId, model, textParts.join("")),
           harvey_metadata: {
