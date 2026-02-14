@@ -9,9 +9,21 @@ let API_BASE: string | null = null
 
 async function getApiBase(): Promise<string> {
   if (!API_BASE) {
-    API_BASE = await window.desktopApi?.getApiBaseUrl() || "https://api.harvey.dev"
+    API_BASE = await window.desktopApi?.getApiBaseUrl() || "http://localhost:3000"
   }
   return API_BASE
+}
+
+async function fetchOrganizations(): Promise<Team[]> {
+  if (!window.desktopApi?.signedFetch) return []
+  const baseUrl = await getApiBase()
+  const result = await window.desktopApi.signedFetch(
+    `${baseUrl.replace(/\/$/, "")}/api/user/organizations`,
+  )
+  if (!result.ok || !result.data || typeof result.data !== "object") return []
+  const data = result.data as { data?: { organizations?: Array<{ id: string; name: string; slug?: string }> } }
+  const organizations = data?.data?.organizations || []
+  return organizations.map((org) => ({ id: org.id, name: org.name, slug: org.slug }))
 }
 
 // Re-export types for convenience
@@ -56,8 +68,13 @@ export const remoteApi = {
    * Fetch user's teams (same as web)
    */
   async getTeams(): Promise<Team[]> {
-    const teams = await remoteTrpc.teams.getUserTeams.query()
-    return teams.map((t) => ({ id: t.id, name: t.name }))
+    try {
+      const teams = await remoteTrpc.teams.getUserTeams.query()
+      return teams.map((t) => ({ id: t.id, name: t.name }))
+    } catch (error) {
+      console.warn("[remoteApi] getUserTeams failed, falling back to organizations", error)
+      return await fetchOrganizations()
+    }
   },
 
   /**

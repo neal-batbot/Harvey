@@ -70,9 +70,20 @@ export function AgentsHelpPopover({
 
   useEffect(() => {
     let cancelled = false
-    window.desktopApi
-      .signedFetch("https://api.harvey.dev/api/changelog/desktop?per_page=3")
-      .then((result) => {
+    const fetcher = window.desktopApi?.signedFetch
+      ? async () => {
+          const baseUrl = await window.desktopApi.getApiBaseUrl()
+          if (!baseUrl) return { ok: false, status: 0, data: null }
+          return window.desktopApi.signedFetch(`${baseUrl.replace(/\/$/, "")}/api/changelog/desktop?per_page=3`)
+        }
+      : async () => {
+          const res = await fetch("/api/changelog/desktop?per_page=3")
+          const data = await res.json().catch(() => ({}))
+          return { ok: res.ok, status: res.status, data }
+        }
+
+    fetcher()
+      .then((result: any) => {
         if (cancelled) return
         const data = result.data as {
           releases?: Array<{ version?: string; content?: string }>
@@ -94,17 +105,28 @@ export function AgentsHelpPopover({
   }, [])
 
   const handleCommunityClick = () => {
-    window.desktopApi.openExternal("https://discord.gg/8ektTZGnj4")
+    if (window.desktopApi?.openExternal) {
+      window.desktopApi.openExternal("https://discord.gg/8ektTZGnj4")
+      return
+    }
+    window.open("https://discord.gg/8ektTZGnj4", "_blank", "noopener,noreferrer")
   }
 
   const handleChangelogClick = () => {
-    window.desktopApi.openExternal("https://harvey.dev/agents/changelog")
+    if (window.desktopApi?.openExternal) {
+      window.desktopApi.openExternal("https://harvey.dev/agents/changelog")
+      return
+    }
+    window.open("https://harvey.dev/agents/changelog", "_blank", "noopener,noreferrer")
   }
 
   const handleReleaseClick = (version: string) => {
-    window.desktopApi.openExternal(
-      `https://harvey.dev/agents/changelog#${version}`,
-    )
+    const url = `https://harvey.dev/agents/changelog#${version}`
+    if (window.desktopApi?.openExternal) {
+      window.desktopApi.openExternal(url)
+      return
+    }
+    window.open(url, "_blank", "noopener,noreferrer")
   }
 
   const handleKeyboardShortcutsClick = () => {
