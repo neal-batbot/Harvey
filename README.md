@@ -153,23 +153,12 @@ curl --noproxy '*' -X POST http://localhost:3000/api/user/get-user-credits \
 - 本地联调请使用 `--noproxy '*'`，避免系统代理导致 `localhost` 返回 `502`。
 - 租户字段推荐 `x-organization-id`；`x-tenant-id` 仅兼容保留。
 
-### Electron Full Web Page (Browser)
+### UI 入口
 
-If you want to run the Electron renderer as a browser-accessible full page (not the desktop shell), use:
+- `Harvey-DevKit` Web: `http://localhost:3000`
+- `Harvey` 桌面主应用: `bun run dev` 启动 Electron
 
-```bash
-bun run harvey:api:core:dev
-```
-
-Then open:
-
-- `http://localhost:8787/web/full/` (full web page)
-- `http://localhost:8787/health` (health check)
-
-Notes:
-
-- `http://localhost:3000` is `harvey-devkit` (auth/admin/APIs), not the Electron full web page.
-- Keep the trailing slash on `/web/full/` to avoid base path issues.
+`/web/full/` 测试页面已移除，避免误用。
 
 ### SaaS Smoke (Milestone 0/1)
 
@@ -197,3 +186,5 @@ Join our [Discord](https://discord.gg/8ektTZGnj4) for support and discussions.
 ## License
 
 Apache License 2.0 - see [LICENSE](LICENSE) for details.
+
+# Harveycode
