@@ -19,6 +19,7 @@ import {
   setupFocusUpdateCheck,
 } from "./lib/auto-updater"
 import { closeDatabase, initDatabase } from "./lib/db"
+import { getRuntimeLogPath, logRuntime } from "./lib/debug/runtime-log"
 import {
   getLaunchDirectory,
   isCliInstalled,
@@ -556,6 +557,7 @@ if (gotTheLock) {
 
   // App ready
   app.whenReady().then(async () => {
+    logRuntime(`[startup] app ready. runtimeLog=${getRuntimeLogPath()}`)
     // Set dev mode app name (userData path was already set before requestSingleInstanceLock)
     if (IS_DEV) {
       app.name = "Agents Dev"
@@ -949,9 +951,17 @@ if (gotTheLock) {
   // Handle uncaught exceptions
   process.on("uncaughtException", (error) => {
     console.error("[App] Uncaught exception:", error)
+    logRuntime(
+      `[process] uncaughtException: ${
+        error?.stack || error?.message || String(error)
+      }`,
+    )
   })
 
   process.on("unhandledRejection", (reason, promise) => {
     console.error("[App] Unhandled rejection at:", promise, "reason:", reason)
+    const reasonText =
+      reason instanceof Error ? reason.stack || reason.message : String(reason)
+    logRuntime(`[process] unhandledRejection: ${reasonText}`)
   })
 }

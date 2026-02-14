@@ -35,6 +35,8 @@
     "test:harvey-api": "bun test tests/harvey-api/",
     "test:e2e": "node scripts/web-chat-smoke.mjs",
     "test:all": "bun test && bun test tests/devkit/ && bun test tests/harvey-api/",
+    "logs:errors": "node scripts/monitor-errors.mjs",
+    "logs:errors:follow": "node scripts/monitor-errors.mjs --follow",
     "ts:check": "tsgo --noEmit",
     "postinstall": "node -e \"if(!process.env.VERCEL){require('child_process').execSync('electron-rebuild -f -w better-sqlite3,node-pty',{stdio:'inherit'})}\""
   },

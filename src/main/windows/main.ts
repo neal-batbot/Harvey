@@ -14,6 +14,7 @@ import { join } from "path"
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from "fs"
 import { createIPCHandler } from "trpc-electron/main"
 import { createAppRouter } from "../lib/trpc/routers"
+import { logRuntime } from "../lib/debug/runtime-log"
 import { getAuthManager, handleAuthCode, getBaseUrl } from "../index"
 import { registerGitWatcherIPC } from "../lib/git/watcher"
 import { registerThemeScannerIPC } from "../lib/vscode-theme-scanner"
@@ -742,6 +743,7 @@ export function createWindow(options?: { chatId?: string; subChatId?: string; sp
   // Ensure native traffic lights are visible after page load
   window.webContents.on("did-finish-load", () => {
     console.log("[Main] Page finished loading in window", window.id)
+    logRuntime(`[window:${window.id}] did-finish-load url=${window.webContents.getURL()}`)
     if (process.platform === "darwin") {
       window.setWindowButtonVisibility(true)
     }
@@ -756,6 +758,34 @@ export function createWindow(options?: { chatId?: string; subChatId?: string; sp
         errorCode,
         errorDescription,
       )
+      logRuntime(
+        `[window:${window.id}] did-fail-load code=${errorCode} description=${errorDescription}`,
+      )
+    },
+  )
+
+  window.webContents.on(
+    "render-process-gone",
+    (_event, details) => {
+      logRuntime(
+        `[window:${window.id}] render-process-gone reason=${details.reason} exitCode=${details.exitCode}`,
+      )
+    },
+  )
+
+  window.on("unresponsive", () => {
+    logRuntime(`[window:${window.id}] unresponsive`)
+  })
+
+  window.webContents.on(
+    "console-message",
+    (_event, level, message, line, sourceId) => {
+      // level: 0=log,1=warning,2=error,3=debug,4=info
+      if (level >= 2) {
+        logRuntime(
+          `[renderer-console][window:${window.id}] level=${level} source=${sourceId}:${line} message=${message}`,
+        )
+      }
     },
   )
 
