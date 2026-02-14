@@ -2,40 +2,15 @@
 
 [Harvey](https://harvey.dev)
 
-Best UI for Claude Code with local and remote agent execution.
-
 By Harvey Team
 
 > **Platforms:** macOS, Linux, and Windows. Windows support improved thanks to community contributions from [@jesus-mgtc](https://github.com/jesus-mgtc) and [@evgyur](https://github.com/evgyur).
-
-## Harvey vs Claude Code
-
-| Feature | Harvey | Claude Code |
-|---------|-------|-------------|
-| **Visual UI** | ✅ Cursor-like desktop app | ✅ |
-| **Git Worktree Isolation** | ✅ Each chat runs in isolated worktree | ✅ |
-| **Background Execution** | ✅ Run multiple agents in parallel | ✅ |
-| **Built-in Git Client** | ✅ Visual staging, commits, branches | ❌ CLI git commands only |
-| **Integrated Terminal** | ✅ | ❌ |
-| **Plan Mode** | ✅ | ✅ |
-| **MCP Support** | ✅ | ✅ |
-| **Memory (CLAUDE.md)** | ✅ | ✅ |
-| **Skills & Slash Commands** | ✅ | ✅ |
-| **Custom Subagents** | ✅ | ✅ |
-| **Subscription & API Key Support** | ✅ | ✅ |
-| **Custom Models & Providers (BYOK)** | ✅ | ✅ |
-| **Voice Input** | ✅ Hold-to-talk dictation | ❌ |
-| **Checkpointing** | 🚧 Beta | ✅ |
-| **Tool Approve** | 📋 Backlog | ✅ |
-| **Hooks** | ❌ | ✅ |
 
 ## Features
 
 ### Run Claude agents the right way
 
 Run agents locally, in worktrees, in background — without touching main branch.
-
-![Worktree Demo](assets/worktree.gif)
 
 - **Git Worktree Isolation** - Each chat session runs in its own isolated worktree
 - **Background Execution** - Run agents in background while you continue working
@@ -48,8 +23,6 @@ Run agents locally, in worktrees, in background — without touching main branch
 
 Cursor-like UI for Claude Code with diff previews, built-in git client, and the ability to see changes before they land.
 
-![Cursor UI Demo](assets/cursor-ui.gif)
-
 - **Diff Previews** - See exactly what changes Claude is making in real-time
 - **Built-in Git Client** - Stage, commit, and manage branches without leaving the app
 - **Change Tracking** - Visual diffs and PR management
@@ -60,8 +33,6 @@ Cursor-like UI for Claude Code with diff previews, built-in git client, and the 
 ### Plan mode that actually helps you think
 
 Claude asks clarifying questions, builds structured plans, and shows clean markdown preview — all before execution.
-
-![Plan Mode Demo](assets/plan-mode.gif)
 
 - **Clarifying Questions** - Claude asks what it needs to know before starting
 - **Structured Plans** - See step-by-step breakdown of what will happen
@@ -186,5 +157,6 @@ Join our [Discord](https://discord.gg/8ektTZGnj4) for support and discussions.
 ## License
 
 Apache License 2.0 - see [LICENSE](LICENSE) for details.
+This project includes third-party open source software; see `THIRD_PARTY_NOTICES.md` where applicable.
 
 # Harveycode
