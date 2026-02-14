@@ -18,6 +18,7 @@ import { commandsRouter } from "./commands"
 import { voiceRouter } from "./voice"
 import { pluginsRouter } from "./plugins"
 import { createGitRouter } from "../../git"
+import { harveyRouter } from "./harvey"
 import { BrowserWindow } from "electron"
 
 /**
@@ -44,6 +45,7 @@ export function createAppRouter(getWindow: () => BrowserWindow | null) {
     commands: commandsRouter,
     voice: voiceRouter,
     plugins: pluginsRouter,
+    harvey: harveyRouter,
     // Git operations - named "changes" to match Superset API
     changes: createGitRouter(),
   })

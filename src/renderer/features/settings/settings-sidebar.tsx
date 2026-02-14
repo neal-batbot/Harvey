@@ -23,6 +23,7 @@ import {
   OriginalMCPIcon,
   PluginFilledIcon,
   SkillIconFilled,
+  BuildingFilledIcon,
 } from "../../components/ui/icons"
 import { desktopViewAtom } from "../agents/atoms"
 
@@ -43,6 +44,11 @@ const MAIN_TABS = [
     id: "profile" as SettingsTab,
     label: "Account",
     icon: ProfileIconFilled,
+  },
+  {
+    id: "organization" as SettingsTab,
+    label: "Organization",
+    icon: BuildingFilledIcon,
   },
   {
     id: "appearance" as SettingsTab,

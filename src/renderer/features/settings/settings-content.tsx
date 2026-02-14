@@ -14,6 +14,7 @@ import { AgentsMcpTab } from "../../components/dialogs/settings-tabs/agents-mcp-
 import { AgentsModelsTab } from "../../components/dialogs/settings-tabs/agents-models-tab"
 import { AgentsPreferencesTab } from "../../components/dialogs/settings-tabs/agents-preferences-tab"
 import { AgentsProfileTab } from "../../components/dialogs/settings-tabs/agents-profile-tab"
+import { AgentsOrganizationTab } from "../../components/dialogs/settings-tabs/agents-organization-tab"
 import { AgentsProjectsTab } from "../../components/dialogs/settings-tabs/agents-project-worktree-tab"
 import { AgentsSkillsTab } from "../../components/dialogs/settings-tabs/agents-skills-tab"
 import { AgentsPluginsTab } from "../../components/dialogs/settings-tabs/agents-plugins-tab"
@@ -43,6 +44,8 @@ export function SettingsContent() {
     switch (activeTab) {
       case "profile":
         return <AgentsProfileTab />
+      case "organization":
+        return <AgentsOrganizationTab />
       case "appearance":
         return <AgentsAppearanceTab />
       case "keyboard":

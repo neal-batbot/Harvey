@@ -3,18 +3,44 @@ import { app, BrowserWindow } from "electron"
 import { AUTH_SERVER_PORT } from "./constants"
 import { getApiUrl } from "./lib/config"
 
+/** Check if dev-skip-auth mode is enabled */
+export function isDevSkipAuth(): boolean {
+  const val =
+    import.meta.env.MAIN_VITE_DEV_SKIP_AUTH ??
+    process.env.MAIN_VITE_DEV_SKIP_AUTH
+  return val === "true" || val === "1"
+}
+
+/** Dev-mode token sentinel value */
+export const DEV_SKIP_TOKEN = "dev-token-skip"
+
+/** Mock user returned in dev-skip-auth mode */
+const DEV_MOCK_USER: AuthUser = {
+  id: "dev-user-001",
+  email: "dev@harvey.local",
+  name: "Dev User",
+  imageUrl: null,
+  username: "dev",
+}
+
 export class AuthManager {
   private store: AuthStore
   private refreshTimer?: NodeJS.Timeout
   private isDev: boolean
   private onTokenRefresh?: (authData: AuthData) => void
+  private skipAuth: boolean
 
   constructor(isDev: boolean = false) {
     this.store = new AuthStore(app.getPath("userData"))
     this.isDev = isDev
+    this.skipAuth = isDevSkipAuth()
+
+    if (this.skipAuth) {
+      console.log("[Auth] ⚡ Dev skip-auth mode enabled — bypassing login")
+    }
 
     // Schedule refresh if already authenticated
-    if (this.store.isAuthenticated()) {
+    if (!this.skipAuth && this.store.isAuthenticated()) {
       this.scheduleRefresh()
     }
   }
@@ -79,6 +105,8 @@ export class AuthManager {
    * Get a valid token, refreshing if necessary
    */
   async getValidToken(): Promise<string | null> {
+    if (this.skipAuth) return DEV_SKIP_TOKEN
+
     if (!this.store.isAuthenticated()) {
       return null
     }
@@ -168,6 +196,7 @@ export class AuthManager {
    * Check if user is authenticated
    */
   isAuthenticated(): boolean {
+    if (this.skipAuth) return true
     return this.store.isAuthenticated()
   }
 
@@ -175,6 +204,7 @@ export class AuthManager {
    * Get current user
    */
   getUser(): AuthUser | null {
+    if (this.skipAuth) return DEV_MOCK_USER
     return this.store.getUser()
   }
 
@@ -182,6 +212,14 @@ export class AuthManager {
    * Get current auth data
    */
   getAuth(): AuthData | null {
+    if (this.skipAuth) {
+      return {
+        token: DEV_SKIP_TOKEN,
+        refreshToken: "dev-refresh-skip",
+        expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+        user: DEV_MOCK_USER,
+      }
+    }
     return this.store.load()
   }
 
@@ -201,8 +239,9 @@ export class AuthManager {
    */
   startAuthFlow(mainWindow: BrowserWindow | null): void {
     const { shell } = require("electron")
+    const apiUrl = this.getApiUrl()
 
-    let authUrl = `${this.getApiUrl()}/auth/desktop?auto=true`
+    let authUrl = `${apiUrl}/auth/desktop?auto=true`
 
     // In dev mode, use localhost callback (we run HTTP server on AUTH_SERVER_PORT)
     // Also pass the protocol so web knows which deep link to use as fallback
@@ -250,6 +289,10 @@ export class AuthManager {
    * Used for PostHog analytics enrichment
    */
   async fetchUserPlan(): Promise<{ email: string; plan: string; status: string | null } | null> {
+    if (this.skipAuth) {
+      return { email: DEV_MOCK_USER.email, plan: "dev", status: "active" }
+    }
+
     const token = await this.getValidToken()
     if (!token) return null
 

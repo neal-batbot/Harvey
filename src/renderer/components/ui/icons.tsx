@@ -209,6 +209,14 @@ export function FolderFilledIcon(props: IconProps) {
   )
 }
 
+export function BuildingFilledIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24" {...props}>
+      <path d="M4 2C3.44772 2 3 2.44772 3 3V21C3 21.5523 3.44772 22 4 22H10V18C10 16.8954 10.8954 16 12 16C13.1046 16 14 16.8954 14 18V22H20C20.5523 22 21 21.5523 21 21V3C21 2.44772 20.5523 2 20 2H4ZM7 5H9V7H7V5ZM9 9H7V11H9V9ZM7 13H9V15H7V13ZM15 5H17V7H15V5ZM17 9H15V11H17V9ZM15 13H17V15H15V13ZM11 5H13V7H11V5ZM13 9H11V11H13V9ZM11 13H13V15H11V13Z" />
+    </svg>
+  )
+}
+
 export function GitPullRequestFilledIcon(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24" {...props}>

@@ -183,6 +183,7 @@ export const clearSubChatSelectionAtom = atom(null, (_get, set) => {
 // Settings dialog
 export type SettingsTab =
   | "profile"
+  | "organization"
   | "appearance"
   | "preferences"
   | "models"
