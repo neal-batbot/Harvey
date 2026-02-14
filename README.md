@@ -104,6 +104,24 @@ bun run claude:download  # First time only
 bun run dev
 ```
 
+### Electron Full Web Page (Browser)
+
+If you want to run the Electron renderer as a browser-accessible full page (not the desktop shell), use:
+
+```bash
+bun run harvey:api:core:dev
+```
+
+Then open:
+
+- `http://localhost:8787/web/full/` (full web page)
+- `http://localhost:8787/health` (health check)
+
+Notes:
+
+- `http://localhost:3000` is `harvey-devkit` (auth/admin/APIs), not the Electron full web page.
+- Keep the trailing slash on `/web/full/` to avoid base path issues.
+
 ## Feedback & Community
 
 Join our [Discord](https://discord.gg/8ektTZGnj4) for support and discussions.
