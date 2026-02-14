@@ -41,3 +41,30 @@ export async function findOrganizationById(id: string) {
     .where(eq(organization.id, id));
   return result;
 }
+
+export async function updateOrganizationById(
+  id: string,
+  input: Partial<{
+    name: string;
+    slug: string;
+    logoUrl: string | null;
+    plan: string | null;
+    maxUsers: number | null;
+    maxCredits: number | null;
+  }>
+) {
+  const [result] = await db()
+    .update(organization)
+    .set({
+      name: input.name,
+      slug: input.slug,
+      logoUrl: input.logoUrl,
+      plan: input.plan,
+      maxUsers: input.maxUsers,
+      maxCredits: input.maxCredits,
+    })
+    .where(eq(organization.id, id))
+    .returning();
+
+  return result;
+}

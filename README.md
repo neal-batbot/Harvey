@@ -104,6 +104,55 @@ bun run claude:download  # First time only
 bun run dev
 ```
 
+### Harvey + Harvey-DevKit 正式联调启动
+
+前提：`Harvey-DevKit` 已在 `http://localhost:3000` 启动并完成 `saas:migrate:v1`、`saas:seed:v1`。
+
+1. 启动 Harvey API（8787）：
+
+```bash
+ANTHROPIC_AUTH_TOKEN=<your_provider_api_key> \
+ANTHROPIC_BASE_URL=https://open.bigmodel.cn/api/anthropic \
+API_TIMEOUT_MS=3000000 \
+CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+HARVEY_CREDIT_CHECK=true \
+HARVEY_DEVKIT_BASE_URL=http://localhost:3000 \
+HARVEY_INTERNAL_API_KEY=dev-internal-key \
+bun run harvey:api:core:dev
+```
+
+2. 健康检查：
+
+```bash
+curl --noproxy '*' http://localhost:8787/health
+curl --noproxy '*' http://localhost:3000/api/health
+```
+
+3. OpenAI 兼容接口联调：
+
+```bash
+curl --noproxy '*' http://localhost:8787/v1/chat/completions \
+  -H 'content-type: application/json' \
+  -H 'x-api-key: dev-internal-key' \
+  -H 'x-user-id: dev-user-001' \
+  -H 'x-organization-id: dev-org-001' \
+  -d '{"model":"glm-4.5","stream":false,"messages":[{"role":"user","content":"reply exactly: OK"}],"metadata":{"chat_id":"demo-chat","sub_chat_id":"demo-sub","mode":"agent"}}'
+```
+
+4. 查看积分是否扣减（在 DevKit）：
+
+```bash
+curl --noproxy '*' -X POST http://localhost:3000/api/user/get-user-credits \
+  -H 'x-harvey-internal-key: dev-internal-key' \
+  -H 'x-harvey-user-id: dev-user-001' \
+  -H 'x-organization-id: dev-org-001'
+```
+
+注意：
+
+- 本地联调请使用 `--noproxy '*'`，避免系统代理导致 `localhost` 返回 `502`。
+- 租户字段推荐 `x-organization-id`；`x-tenant-id` 仅兼容保留。
+
 ### Electron Full Web Page (Browser)
 
 If you want to run the Electron renderer as a browser-accessible full page (not the desktop shell), use:
@@ -121,6 +170,25 @@ Notes:
 
 - `http://localhost:3000` is `harvey-devkit` (auth/admin/APIs), not the Electron full web page.
 - Keep the trailing slash on `/web/full/` to avoid base path issues.
+
+### SaaS Smoke (Milestone 0/1)
+
+Run the SaaS baseline + tenant-isolation smoke checks:
+
+```bash
+bun run saas:smoke:m0m1
+```
+
+Optional mutation checks (consume credits):
+
+```bash
+SAAS_RUN_MUTATION=true bun run saas:smoke:m0m1
+```
+
+Setup details and acceptance checklist:
+
+- `docs/SAAS_TESTING.md`
+- `docs/ACCEPTANCE.md`
 
 ## Feedback & Community
 

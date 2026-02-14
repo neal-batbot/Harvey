@@ -19,7 +19,6 @@ import {
   setupFocusUpdateCheck,
 } from "./lib/auto-updater"
 import { closeDatabase, initDatabase } from "./lib/db"
-import { getRuntimeLogPath, logRuntime } from "./lib/debug/runtime-log"
 import {
   getLaunchDirectory,
   isCliInstalled,
@@ -305,6 +304,23 @@ const server = createServer((req, res) => {
 
     if (url.pathname === "/auth/callback") {
       const code = url.searchParams.get("code")
+      // #region agent log
+      fetch("http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          runId: "pre-fix",
+          hypothesisId: "H5",
+          location: "src/main/index.ts:authCallbackRoute",
+          message: "Auth callback route hit",
+          data: {
+            pathname: url.pathname,
+            hasCode: !!code,
+          },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {})
+      // #endregion
       console.log(
         "[Auth Server] Received callback with code:",
         code?.slice(0, 8) + "...",
@@ -475,6 +491,20 @@ const server = createServer((req, res) => {
 
 server.listen(AUTH_SERVER_PORT, () => {
   console.log(`[Auth Server] Listening on http://localhost:${AUTH_SERVER_PORT}`)
+  // #region agent log
+  fetch("http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      runId: "pre-fix",
+      hypothesisId: "H3",
+      location: "src/main/index.ts:authServerListen",
+      message: "Auth callback server started",
+      data: { authServerPort: AUTH_SERVER_PORT },
+      timestamp: Date.now(),
+    }),
+  }).catch(() => {})
+  // #endregion
 })
 
 // Clean up stale lock files from crashed instances
@@ -523,6 +553,26 @@ function cleanupStaleLocks(): boolean {
 // Prevent multiple instances
 let gotTheLock = app.requestSingleInstanceLock()
 
+// #region agent log
+fetch("http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    runId: "pre-fix",
+    hypothesisId: "H2",
+    location: "src/main/index.ts:requestSingleInstanceLock",
+    message: "Single instance lock result",
+    data: {
+      gotTheLock,
+      isDev: IS_DEV,
+      harveyApiOnly: HARVEY_API_ONLY,
+      harveyApiPort: HARVEY_API_PORT,
+    },
+    timestamp: Date.now(),
+  }),
+}).catch(() => {})
+// #endregion
+
 if (!gotTheLock) {
   // Maybe stale lock - try cleanup and retry once
   const cleaned = cleanupStaleLocks()
@@ -530,6 +580,23 @@ if (!gotTheLock) {
     gotTheLock = app.requestSingleInstanceLock()
   }
   if (!gotTheLock) {
+    // #region agent log
+    fetch("http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        runId: "pre-fix",
+        hypothesisId: "H2",
+        location: "src/main/index.ts:quitOnLockFailure",
+        message: "App quitting because instance lock unavailable",
+        data: {
+          cleanedStaleLock: cleaned,
+          gotTheLockAfterCleanup: gotTheLock,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {})
+    // #endregion
     app.quit()
   }
 }
@@ -557,7 +624,6 @@ if (gotTheLock) {
 
   // App ready
   app.whenReady().then(async () => {
-    logRuntime(`[startup] app ready. runtimeLog=${getRuntimeLogPath()}`)
     // Set dev mode app name (userData path was already set before requestSingleInstanceLock)
     if (IS_DEV) {
       app.name = "Agents Dev"
@@ -878,6 +944,24 @@ if (gotTheLock) {
 
     if (shouldStartHarveyApi) {
       harveyApiServer = startHarveyApiServer(HARVEY_API_PORT)
+      // #region agent log
+      fetch("http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          runId: "pre-fix",
+          hypothesisId: "H4",
+          location: "src/main/index.ts:startHarveyApiServer",
+          message: "Harvey API server start requested",
+          data: {
+            shouldStartHarveyApi,
+            harveyApiPort: HARVEY_API_PORT,
+            harveyApiOnly: HARVEY_API_ONLY,
+          },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {})
+      // #endregion
     }
 
     // Create main window unless running as API-only gateway process
@@ -951,17 +1035,9 @@ if (gotTheLock) {
   // Handle uncaught exceptions
   process.on("uncaughtException", (error) => {
     console.error("[App] Uncaught exception:", error)
-    logRuntime(
-      `[process] uncaughtException: ${
-        error?.stack || error?.message || String(error)
-      }`,
-    )
   })
 
   process.on("unhandledRejection", (reason, promise) => {
     console.error("[App] Unhandled rejection at:", promise, "reason:", reason)
-    const reasonText =
-      reason instanceof Error ? reason.stack || reason.message : String(reason)
-    logRuntime(`[process] unhandledRejection: ${reasonText}`)
   })
 }

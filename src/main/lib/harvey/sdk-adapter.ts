@@ -47,11 +47,13 @@ export async function applyHarveySdkGuards(input: {
     }
   }
 
-  const tenantId = getHeader(input.headers, "x-tenant-id")
+  const tenantId =
+    getHeader(input.headers, "x-organization-id") ||
+    getHeader(input.headers, "x-tenant-id")
   const userId = getHeader(input.headers, "x-user-id") || "anonymous"
 
   if (!tenantId) {
-    throw new Error("Missing required header: x-tenant-id")
+    throw new Error("Missing required header: x-organization-id (or x-tenant-id)")
   }
 
   const workspaceRoot =

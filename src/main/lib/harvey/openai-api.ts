@@ -364,6 +364,9 @@ function createHarveyServer() {
   const defaultModel = process.env.HARVEY_DEFAULT_MODEL || "glm-5"
   const coreService = getCoreService()
   const appRouter = createAppRouter(() => null)
+  const trpcCaller = appRouter.createCaller({
+    getWindow: () => null,
+  })
   const trpcHandler = createHTTPHandler({
     basePath: "/api/trpc/",
     router: appRouter,
@@ -396,54 +399,13 @@ function createHarveyServer() {
       }
 
       if (requestUrl.pathname === "/web/full") {
-        const rendererOutDir = path.resolve(process.cwd(), "out/renderer")
-        const html = readFullWebIndexHtml(rendererOutDir)
-        if (!html) {
-          return writeJson(res, 404, {
-            error: {
-              message:
-                "Renderer build not found at out/renderer. Run `bun run build` first, then refresh /web/full.",
-            },
-          })
-        }
-        // #region agent log
-        fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'openai-api.ts:/web/full',message:'serve web full',data:{path:requestUrl.pathname},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H0'})}).catch(()=>{});
-        // #endregion agent log
         res.setHeader("cache-control", "no-store")
-        return writeHtml(res, html)
+        return writeHtml(res, getWebAppHtml(useCoreService, defaultModel))
       }
 
       if (requestUrl.pathname === "/web/full/") {
-        const rendererOutDir = path.resolve(process.cwd(), "out/renderer")
-        const html = readFullWebIndexHtml(rendererOutDir)
-        if (!html) {
-          return writeJson(res, 404, {
-            error: {
-              message:
-                "Renderer build not found at out/renderer. Run `bun run build` first, then refresh /web/full.",
-            },
-          })
-        }
-        // #region agent log
-        fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'openai-api.ts:/web/full/',message:'serve web full',data:{path:requestUrl.pathname},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H0'})}).catch(()=>{});
-        // #endregion agent log
         res.setHeader("cache-control", "no-store")
-        return writeHtml(res, html)
-      }
-
-      if (requestUrl.pathname.startsWith("/web/full/")) {
-        const rendererOutDir = path.resolve(process.cwd(), "out/renderer")
-        const relativePath = requestUrl.pathname.replace("/web/full/", "")
-        const filePath = resolveStaticFileUnder(rendererOutDir, relativePath)
-        if (!filePath) {
-          return writeJson(res, 404, { error: { message: "Not found" } })
-        }
-        const contentType = getContentType(filePath)
-        res.statusCode = 200
-        res.setHeader("content-type", contentType)
-        res.setHeader("cache-control", "public, max-age=300")
-        res.end(readFileSync(filePath))
-        return
+        return writeHtml(res, getWebAppHtml(useCoreService, defaultModel))
       }
 
       if (
@@ -521,6 +483,47 @@ function createHarveyServer() {
         }
         const cancelled = await coreService.cancelChat(body.subChatId)
         return writeJson(res, 200, cancelled)
+      }
+
+      if (useCoreService && method === "GET" && requestUrl.pathname === "/core/org/overview") {
+        try {
+          const overview = await trpcCaller.harvey.getOverview()
+          return writeJson(res, 200, { success: true, data: overview })
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          return writeJson(res, 500, { success: false, error: { message } })
+        }
+      }
+
+      if (useCoreService && method === "GET" && requestUrl.pathname === "/core/org/history") {
+        try {
+          const page = Number(requestUrl.searchParams.get("page") || 1)
+          const limit = Number(requestUrl.searchParams.get("limit") || 20)
+          const history = await trpcCaller.harvey.getCreditHistory({
+            page: Number.isFinite(page) ? page : 1,
+            limit: Number.isFinite(limit) ? limit : 20,
+          })
+          return writeJson(res, 200, { success: true, data: history })
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          return writeJson(res, 500, { success: false, error: { message } })
+        }
+      }
+
+      if (useCoreService && method === "POST" && requestUrl.pathname === "/core/org/switch") {
+        try {
+          const body = await readJsonBody(req)
+          if (!body?.organizationId) {
+            return writeJson(res, 400, { error: { message: "organizationId is required" } })
+          }
+          const result = await trpcCaller.harvey.switchOrganization({
+            organizationId: String(body.organizationId),
+          })
+          return writeJson(res, 200, { success: true, data: result })
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          return writeJson(res, 500, { success: false, error: { message } })
+        }
       }
 
       if (useCoreService && method === "POST" && requestUrl.pathname === "/core/chat/stream") {

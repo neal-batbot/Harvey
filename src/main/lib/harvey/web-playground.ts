@@ -63,6 +63,7 @@ export function getWebAppHtml(useCoreService: boolean, defaultModel: string) {
       display: flex;
       flex-direction: column;
       min-width: 0;
+      overflow: auto;
     }
 
     .sidebar-header {
@@ -129,6 +130,8 @@ export function getWebAppHtml(useCoreService: boolean, defaultModel: string) {
       display: grid;
       gap: 8px;
       align-content: start;
+      border-bottom: 1px solid var(--line);
+      max-height: 220px;
     }
 
     .session-item {
@@ -151,6 +154,66 @@ export function getWebAppHtml(useCoreService: boolean, defaultModel: string) {
       color: var(--muted);
       line-height: 1.35;
       word-break: break-all;
+    }
+
+    .side-block {
+      padding: 12px;
+      border-bottom: 1px solid var(--line);
+      display: grid;
+      gap: 8px;
+    }
+
+    .org-card {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #0f192e;
+      padding: 10px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .side-title {
+      margin: 0;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .kv {
+      font-size: 12px;
+      color: #d9e7ff;
+      line-height: 1.5;
+    }
+
+    .org-heading {
+      font-size: 12px;
+      color: #dbeafe;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .kv small {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .history-list {
+      max-height: 180px;
+      overflow: auto;
+      display: grid;
+      gap: 6px;
+    }
+
+    .history-item {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 8px;
+      font-size: 11px;
+      color: #cddcf8;
+      background: #0f192e;
+      line-height: 1.4;
     }
 
     .main {
@@ -361,7 +424,7 @@ export function getWebAppHtml(useCoreService: boolean, defaultModel: string) {
 }
 
 export function getWebAppJs() {
-  return `import React, { useMemo, useRef, useState } from "https://esm.sh/react@19.2.1";
+  return `import React, { useEffect, useMemo, useRef, useState } from "https://esm.sh/react@19.2.1";
 import { createRoot } from "https://esm.sh/react-dom@19.2.1/client";
 
 const FIRST_EVENT_TIMEOUT_MS = 20000;
@@ -409,6 +472,18 @@ function formatStage(stage) {
   return String(stage).replace(/-/g, " ");
 }
 
+function formatTime(input) {
+  if (!input) return "-";
+  const d = new Date(input);
+  if (Number.isNaN(d.getTime())) return "-";
+  return d.toLocaleString();
+}
+
+function formatCreditDelta(value) {
+  const n = Number(value || 0);
+  return n > 0 ? "+" + n.toLocaleString() : n.toLocaleString();
+}
+
 function App() {
   const [workspacePath, setWorkspacePath] = useState("${process.cwd()}");
   const [mode, setMode] = useState("agent");
@@ -420,6 +495,10 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [diag, setDiag] = useState({ requestId: null, phase: "idle", elapsedMs: 0 });
+  const [overview, setOverview] = useState(null);
+  const [creditHistory, setCreditHistory] = useState([]);
+  const [orgBusy, setOrgBusy] = useState(false);
+  const [orgErr, setOrgErr] = useState("");
 
   const activeSubChatIdRef = useRef(null);
   const runTokenRef = useRef(0);
@@ -470,6 +549,63 @@ function App() {
       }
     }
   };
+
+  async function loadOverview() {
+    const res = await req("/core/org/overview");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success) {
+      throw new Error(data?.error?.message || "Failed to load organization overview");
+    }
+    setOverview(data.data || null);
+  }
+
+  async function loadHistory() {
+    const res = await req("/core/org/history?page=1&limit=20");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success) {
+      throw new Error(data?.error?.message || "Failed to load credit history");
+    }
+    const records = data?.data?.records || [];
+    setCreditHistory(records);
+  }
+
+  async function loadOrgPanel() {
+    if (!boot.useCoreService) return;
+    setOrgErr("");
+    try {
+      await Promise.all([loadOverview(), loadHistory()]);
+    } catch (e) {
+      setOrgErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function switchOrganization(orgId) {
+    if (!orgId) return;
+    setOrgBusy(true);
+    setOrgErr("");
+    try {
+      const res = await req("/core/org/switch", {
+        method: "POST",
+        body: JSON.stringify({ organizationId: orgId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error?.message || "Failed to switch organization");
+      }
+      await Promise.all([loadOverview(), loadHistory()]);
+      appendEvent({ type: "status", stage: "organization-switched", organizationId: orgId });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setOrgErr(msg);
+      appendEvent({ type: "error", code: "ORG_SWITCH_FAILED", message: msg });
+    } finally {
+      setOrgBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadOrgPanel();
+  }, []);
 
   function stopRunning() {
     setBusy(false);
@@ -623,6 +759,7 @@ function App() {
 
           if (evt.type === "done") {
             stopRunning();
+            void loadOrgPanel();
             break;
           }
         }
@@ -656,7 +793,7 @@ function App() {
         React.createElement(
           "p",
           { className: "brand" },
-          React.createElement("span", null, "Harvey Chat"),
+          React.createElement("span", null, "Harvey Web"),
           React.createElement("span", { className: "chip" }, statusText),
         ),
       ),
@@ -687,6 +824,100 @@ function App() {
                 ),
               ),
             ),
+      ),
+      React.createElement(
+        "div",
+        { className: "side-block" },
+        React.createElement("p", { className: "side-title" }, "Organization & Credits"),
+        React.createElement(
+          "div",
+          { className: "org-card" },
+          React.createElement("p", { className: "org-heading" }, "Current Organization"),
+          !overview
+            ? React.createElement("div", { className: "kv" }, "No organization context")
+            : React.createElement(
+                React.Fragment,
+                null,
+                React.createElement(
+                  "div",
+                  { className: "kv" },
+                  overview.currentOrganization?.name || "-",
+                  React.createElement("br"),
+                  React.createElement(
+                    "small",
+                    null,
+                    "slug: ", overview.currentOrganization?.slug || "-",
+                    " · role: ", overview.currentOrganization?.role || "-",
+                  ),
+                ),
+                React.createElement(
+                  "select",
+                  {
+                    disabled: orgBusy || !overview.organizations || overview.organizations.length === 0,
+                    value: overview.currentOrganization?.id || "",
+                    onChange: (e) => switchOrganization(e.target.value),
+                  },
+                  (overview.organizations || []).map((org) =>
+                    React.createElement(
+                      "option",
+                      { key: org.id, value: org.id },
+                      org.name + " (" + org.role + ")",
+                    ),
+                  ),
+                ),
+              ),
+        ),
+      ),
+      React.createElement(
+        "div",
+        { className: "side-block" },
+        React.createElement("p", { className: "side-title" }, "Subscription"),
+        React.createElement(
+          "div",
+          { className: "org-card" },
+          React.createElement("p", { className: "org-heading" }, "Plan & Balance"),
+          React.createElement(
+            "div",
+            { className: "kv" },
+            "Plan: ", (overview && overview.plan) || "-",
+            React.createElement("br"),
+            "Status: ", (overview && overview.status) || "-",
+            React.createElement("br"),
+            "Credits: ", Number((overview && overview.remainingCredits) || 0).toLocaleString(),
+          ),
+        ),
+      ),
+      React.createElement(
+        "div",
+        { className: "side-block" },
+        React.createElement("p", { className: "side-title" }, "Credits History"),
+        React.createElement(
+          "div",
+          { className: "org-card" },
+          React.createElement(
+            "div",
+            { className: "history-list" },
+            creditHistory.length === 0
+              ? React.createElement("div", { className: "history-item" }, "No records")
+              : creditHistory.map((item, idx) =>
+                  React.createElement(
+                    "div",
+                    { key: String(item.id || idx), className: "history-item" },
+                    formatCreditDelta(item.credits), " · ", item.transactionType || item.type || "-",
+                    React.createElement("br"),
+                    item.transactionScene || item.scene || "-",
+                    React.createElement("br"),
+                    formatTime(item.createdAt || item.created_at),
+                  ),
+                ),
+          ),
+        ),
+        React.createElement(
+          "button",
+          { className: "btn", onClick: loadOrgPanel, disabled: orgBusy || busy },
+          orgBusy ? "Refreshing..." : "Refresh",
+        ),
+        orgErr ? React.createElement("p", { className: "error" }, orgErr) : null,
       ),
     ),
     React.createElement(

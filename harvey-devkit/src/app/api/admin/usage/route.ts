@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   if (!user) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
-  const allowed = await hasPermission(user.id, PERMISSIONS.ADMIN_ACCESS);
+  const allowed = await hasPermission(user.id, PERMISSIONS.USAGE_READ);
   if (!allowed) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   }

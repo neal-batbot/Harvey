@@ -251,6 +251,26 @@ export class AuthManager {
       authUrl += `&protocol=${encodeURIComponent(process.env.HARVEY_DESKTOP_PROTOCOL_DEV || "twentyfirst-agents-dev")}`
     }
 
+    // #region agent log
+    fetch("http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        runId: "pre-fix",
+        hypothesisId: "H1",
+        location: "src/main/auth-manager.ts:startAuthFlow",
+        message: "Prepared auth URL for external browser",
+        data: {
+          isDev: this.isDev,
+          apiUrl,
+          authUrl,
+          hasMainWindow: !!mainWindow,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {})
+    // #endregion
+
     shell.openExternal(authUrl)
   }
 

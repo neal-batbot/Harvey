@@ -262,12 +262,12 @@ export function AgentsWorktreesTab() {
                       <span className="text-sm font-mono truncate">
                         {saveTarget === "cursor"
                           ? ".cursor/worktrees.json"
-                          : ".1code/worktree.json"}
+                          : "Harvey (.1code/worktree.json)"}
                       </span>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="1code">
-                        .1code/worktree.json
+                        Harvey (.1code/worktree.json)
                       </SelectItem>
                       {cursorExists && (
                         <SelectItem value="cursor">

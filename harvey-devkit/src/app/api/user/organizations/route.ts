@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/core/db';
 import { organization, orgMember } from '@/config/db/schema';
 import { respData, respErr } from '@/shared/lib/resp';
+import { findUserById } from '@/shared/models/user';
 import { resolveApiUser } from '@/shared/services/auth';
 
 export const runtime = 'nodejs';
@@ -13,6 +14,8 @@ export async function GET() {
     if (!user) {
       return respErr('no auth, please sign in', { status: 401 });
     }
+    const dbUser = await findUserById(user.id);
+    const currentOrgId = dbUser?.currentOrgId || null;
 
     // Query org_member JOIN organization to get all orgs the user belongs to
     const memberships = await db()
@@ -39,7 +42,7 @@ export async function GET() {
       maxUsers: m.orgMaxUsers,
       maxCredits: m.orgMaxCredits,
       role: m.role,
-      isCurrent: m.orgId === user.currentOrgId,
+      isCurrent: m.orgId === currentOrgId,
     }));
 
     return respData({ organizations });

@@ -119,7 +119,7 @@ async function ensureMembership(sql, userId, orgId, role) {
 
   await sql`
     insert into org_member (id, organization_id, user_id, role, joined_at)
-    values (${`dev-member-${orgId}`}, ${orgId}, ${userId}, ${role}, ${nowIso()})
+    values (${`dev-member-${userId}-${orgId}`}, ${orgId}, ${userId}, ${role}, ${nowIso()})
   `;
 }
 
@@ -260,6 +260,49 @@ async function ensureRolePermission(sql, roleId, permissionId) {
   `;
 }
 
+async function ensurePlan(sql, input) {
+  try {
+    const existing = await sql`
+      select id from plan where code = ${input.code} limit 1
+    `;
+    if (existing.length > 0) {
+      await sql`
+        update plan
+        set
+          name = ${input.name},
+          description = ${input.description},
+          max_users = ${input.maxUsers},
+          included_credits = ${input.includedCredits},
+          feature_flags = ${input.featureFlags},
+          status = ${input.status},
+          updated_at = ${nowIso()}
+        where id = ${existing[0].id}
+      `;
+      return;
+    }
+
+    await sql`
+      insert into plan (
+        id, code, name, description, max_users, included_credits, feature_flags, status, created_at, updated_at
+      ) values (
+        ${input.id},
+        ${input.code},
+        ${input.name},
+        ${input.description},
+        ${input.maxUsers},
+        ${input.includedCredits},
+        ${input.featureFlags},
+        ${input.status},
+        ${nowIso()},
+        ${nowIso()}
+      )
+    `;
+  } catch (error) {
+    // plan table may not exist before migration; keep seed usable.
+    console.warn("skip plan seed:", error?.message || error);
+  }
+}
+
 async function ensureUserRole(sql, userId, roleId) {
   const existing = await sql`
     select id from user_role where user_id = ${userId} and role_id = ${roleId} limit 1
@@ -287,6 +330,11 @@ async function main() {
     name: "Harvey Dev User",
     email: "dev@harvey.local",
   };
+  const memberUser = {
+    id: "dev-user-002",
+    name: "Harvey Member User",
+    email: "member@harvey.local",
+  };
 
   const orgA = {
     id: "dev-org-001",
@@ -310,10 +358,42 @@ async function main() {
 
   try {
     await ensureUser(sql, user);
+    await ensureUser(sql, memberUser);
     await ensureOrg(sql, orgA);
     await ensureOrg(sql, orgB);
     await ensureMembership(sql, user.id, orgA.id, "super_admin");
     await ensureMembership(sql, user.id, orgB.id, "admin");
+    await ensureMembership(sql, memberUser.id, orgB.id, "member");
+    await ensurePlan(sql, {
+      id: "dev-plan-free",
+      code: "free",
+      name: "Free",
+      description: "Default free plan",
+      maxUsers: 5,
+      includedCredits: 5000,
+      featureFlags: JSON.stringify({ adminPanel: true, audit: false, prioritySupport: false }),
+      status: "active",
+    });
+    await ensurePlan(sql, {
+      id: "dev-plan-pro",
+      code: "pro",
+      name: "Pro",
+      description: "Pro plan",
+      maxUsers: 25,
+      includedCredits: 50000,
+      featureFlags: JSON.stringify({ adminPanel: true, audit: true, prioritySupport: false }),
+      status: "active",
+    });
+    await ensurePlan(sql, {
+      id: "dev-plan-enterprise",
+      code: "enterprise",
+      name: "Enterprise",
+      description: "Enterprise plan",
+      maxUsers: 1000,
+      includedCredits: 500000,
+      featureFlags: JSON.stringify({ adminPanel: true, audit: true, prioritySupport: true }),
+      status: "active",
+    });
 
     await ensureRole(sql, {
       id: "dev-role-super-admin",
@@ -331,13 +411,108 @@ async function main() {
       title: "Admin Access",
       description: "Allow access to admin panel",
     });
+    await ensurePermission(sql, {
+      id: "dev-perm-org-read",
+      code: "admin.organizations.read",
+      resource: "organizations",
+      action: "read",
+      title: "Organizations Read",
+      description: "Read organizations in admin",
+    });
+    await ensurePermission(sql, {
+      id: "dev-perm-org-write",
+      code: "admin.organizations.write",
+      resource: "organizations",
+      action: "write",
+      title: "Organizations Write",
+      description: "Write organizations in admin",
+    });
+    await ensurePermission(sql, {
+      id: "dev-perm-usage-read",
+      code: "admin.usage.read",
+      resource: "usage",
+      action: "read",
+      title: "Usage Read",
+      description: "Read usage stats in admin",
+    });
+    await ensurePermission(sql, {
+      id: "dev-perm-skillpacks-read",
+      code: "admin.skill-packs.read",
+      resource: "skill-packs",
+      action: "read",
+      title: "Skill Packs Read",
+      description: "Read skill packs in admin",
+    });
+    await ensurePermission(sql, {
+      id: "dev-perm-skillpacks-write",
+      code: "admin.skill-packs.write",
+      resource: "skill-packs",
+      action: "write",
+      title: "Skill Packs Write",
+      description: "Write skill packs in admin",
+    });
+    await ensurePermission(sql, {
+      id: "dev-perm-credits-read",
+      code: "admin.credits.read",
+      resource: "credits",
+      action: "read",
+      title: "Credits Read",
+      description: "Read credits in admin",
+    });
+    await ensurePermission(sql, {
+      id: "dev-perm-credits-write",
+      code: "admin.credits.write",
+      resource: "credits",
+      action: "write",
+      title: "Credits Write",
+      description: "Write credits in admin",
+    });
+    await ensurePermission(sql, {
+      id: "dev-perm-audit-read",
+      code: "admin.audit.read",
+      resource: "audit",
+      action: "read",
+      title: "Audit Read",
+      description: "Read audit events",
+    });
+    await ensurePermission(sql, {
+      id: "dev-perm-plans-read",
+      code: "admin.plans.read",
+      resource: "plans",
+      action: "read",
+      title: "Plans Read",
+      description: "Read plans",
+    });
+    await ensurePermission(sql, {
+      id: "dev-perm-plans-write",
+      code: "admin.plans.write",
+      resource: "plans",
+      action: "write",
+      title: "Plans Write",
+      description: "Write plans",
+    });
     await ensureRolePermission(sql, "dev-role-super-admin", "dev-perm-admin-access");
+    await ensureRolePermission(sql, "dev-role-super-admin", "dev-perm-org-read");
+    await ensureRolePermission(sql, "dev-role-super-admin", "dev-perm-org-write");
+    await ensureRolePermission(sql, "dev-role-super-admin", "dev-perm-usage-read");
+    await ensureRolePermission(sql, "dev-role-super-admin", "dev-perm-skillpacks-read");
+    await ensureRolePermission(sql, "dev-role-super-admin", "dev-perm-skillpacks-write");
+    await ensureRolePermission(sql, "dev-role-super-admin", "dev-perm-credits-read");
+    await ensureRolePermission(sql, "dev-role-super-admin", "dev-perm-credits-write");
+    await ensureRolePermission(sql, "dev-role-super-admin", "dev-perm-audit-read");
+    await ensureRolePermission(sql, "dev-role-super-admin", "dev-perm-plans-read");
+    await ensureRolePermission(sql, "dev-role-super-admin", "dev-perm-plans-write");
     await ensureUserRole(sql, user.id, "dev-role-super-admin");
 
     await sql`
       update "user"
       set current_org_id = ${orgA.id}, updated_at = ${nowIso()}
       where id = ${user.id}
+    `;
+    await sql`
+      update "user"
+      set current_org_id = ${orgB.id}, updated_at = ${nowIso()}
+      where id = ${memberUser.id}
     `;
 
     await ensureCredit(sql, {
@@ -387,6 +562,7 @@ async function main() {
 
     console.log("Seed complete");
     console.log(`User: ${user.id} (${user.email})`);
+    console.log(`Member User: ${memberUser.id} (${memberUser.email})`);
     console.log(`Organizations: ${orgA.id}, ${orgB.id}`);
   } finally {
     await sql.end();

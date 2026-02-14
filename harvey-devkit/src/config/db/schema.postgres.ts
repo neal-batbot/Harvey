@@ -28,6 +28,28 @@ export const organization = pgTable(
   ]
 );
 
+export const plan = pgTable(
+  'plan',
+  {
+    id: text('id').primaryKey(),
+    code: text('code').notNull().unique(),
+    name: text('name').notNull(),
+    description: text('description'),
+    maxUsers: integer('max_users').notNull().default(0),
+    includedCredits: integer('included_credits').notNull().default(0),
+    featureFlags: text('feature_flags'),
+    status: text('status').notNull().default('active'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('idx_plan_code').on(table.code),
+    index('idx_plan_status').on(table.status),
+  ]
+);
+
 export const user = pgTable(
   'user',
   {
@@ -588,6 +610,32 @@ export const userRole = pgTable(
     // Composite: Query user's active roles (most critical for auth)
     // Can also be used for: WHERE userId = ? (left-prefix)
     index('idx_user_role_user_expires').on(table.userId, table.expiresAt),
+  ]
+);
+
+export const auditEvent = pgTable(
+  'audit_event',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'set null',
+    }),
+    actorUserId: text('actor_user_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    actorType: text('actor_type').notNull().default('user'),
+    action: text('action').notNull(),
+    resourceType: text('resource_type').notNull(),
+    resourceId: text('resource_id'),
+    ip: text('ip'),
+    userAgent: text('user_agent'),
+    metadata: text('metadata'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_audit_event_org_created').on(table.organizationId, table.createdAt),
+    index('idx_audit_event_actor_created').on(table.actorUserId, table.createdAt),
+    index('idx_audit_event_action_created').on(table.action, table.createdAt),
   ]
 );
 

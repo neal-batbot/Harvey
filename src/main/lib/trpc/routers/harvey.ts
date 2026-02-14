@@ -132,9 +132,10 @@ export const harveyRouter = router({
       let organizations: any[] = []
       if (orgsRes.ok) {
         const orgsData = await orgsRes.json()
-        if (orgsData?.success && orgsData?.data?.organizations) {
-          organizations = orgsData.data.organizations
-        }
+        organizations =
+          orgsData?.data?.organizations ||
+          (orgsData?.success ? orgsData?.data?.organizations : null) ||
+          []
       }
 
       const currentOrg = organizations.find((o: any) => o.isCurrent) || null
@@ -171,7 +172,10 @@ export const harveyRouter = router({
 
       const data = await res.json()
       return {
-        organizations: data?.data?.organizations ?? [],
+        organizations:
+          data?.data?.organizations ||
+          (data?.success ? data?.data?.organizations : null) ||
+          [],
       }
     } catch (error) {
       console.error("[Harvey] Failed to list organizations:", error)
@@ -200,7 +204,7 @@ export const harveyRouter = router({
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({ error: "Unknown error" }))
         throw new Error(
-          errorData?.error || `Switch organization failed: ${res.status}`
+          errorData?.error || errorData?.message || `Switch organization failed: ${res.status}`
         )
       }
 
@@ -240,10 +244,22 @@ export const harveyRouter = router({
 
         const data = await res.json()
         return {
-          records: data?.data?.records ?? [],
-          total: data?.data?.total ?? 0,
-          page: data?.data?.page ?? input.page,
-          limit: data?.data?.limit ?? input.limit,
+          records:
+            data?.data?.records ||
+            (data?.success ? data?.data?.records : null) ||
+            [],
+          total:
+            data?.data?.total ??
+            (data?.success ? data?.data?.total : null) ??
+            0,
+          page:
+            data?.data?.page ??
+            (data?.success ? data?.data?.page : null) ??
+            input.page,
+          limit:
+            data?.data?.limit ??
+            (data?.success ? data?.data?.limit : null) ??
+            input.limit,
         }
       } catch (error) {
         console.error("[Harvey] Failed to fetch credit history:", error)

@@ -20,7 +20,6 @@ import {
   NewCredit,
 } from '../models/credit';
 import {
-  findOrderByOrderNo,
   NewOrder,
   Order,
   OrderStatus,
@@ -118,6 +117,181 @@ export async function getPaymentService(
   return paymentService;
 }
 
+function ensureSubscriptionSession(
+  order: Order,
+  session: PaymentSession
+): void {
+  if (order.paymentType !== PaymentType.SUBSCRIPTION) {
+    return;
+  }
+
+  if (!session.subscriptionId || !session.subscriptionInfo) {
+    throw new Error('subscription id or subscription info not found');
+  }
+}
+
+function buildPaidOrderUpdate(
+  session: PaymentSession,
+  resetSubscriptionNo: boolean
+): UpdateOrder {
+  const updateOrder: UpdateOrder = {
+    status: OrderStatus.PAID,
+    paymentResult: JSON.stringify(session.paymentResult),
+    paymentAmount: session.paymentInfo?.paymentAmount,
+    paymentCurrency: session.paymentInfo?.paymentCurrency,
+    discountAmount: session.paymentInfo?.discountAmount,
+    discountCurrency: session.paymentInfo?.discountCurrency,
+    discountCode: session.paymentInfo?.discountCode,
+    paymentEmail: session.paymentInfo?.paymentEmail,
+    paymentUserName: session.paymentInfo?.paymentUserName,
+    paymentUserId: session.paymentInfo?.paymentUserId,
+    paidAt: session.paymentInfo?.paidAt,
+    invoiceId: session.paymentInfo?.invoiceId,
+    invoiceUrl: session.paymentInfo?.invoiceUrl,
+    transactionId: session.paymentInfo?.transactionId,
+  };
+
+  if (resetSubscriptionNo) {
+    updateOrder.subscriptionNo = '';
+  }
+
+  return updateOrder;
+}
+
+function buildSubscriptionOnFirstPayment(
+  order: Order,
+  session: PaymentSession,
+  useSessionStatus: boolean,
+  defaultDescription: string | undefined
+): NewSubscription | undefined {
+  const subscriptionInfo = session.subscriptionInfo;
+  if (!subscriptionInfo) {
+    return undefined;
+  }
+
+  return {
+    id: getUuid(),
+    subscriptionNo: getSnowId(),
+    userId: order.userId,
+    organizationId: order.organizationId,
+    userEmail: order.paymentEmail || order.userEmail,
+    status: useSessionStatus
+      ? subscriptionInfo.status || SubscriptionStatus.ACTIVE
+      : SubscriptionStatus.ACTIVE,
+    paymentProvider: order.paymentProvider,
+    subscriptionId: subscriptionInfo.subscriptionId,
+    subscriptionResult: JSON.stringify(session.subscriptionResult),
+    productId: order.productId,
+    description: subscriptionInfo.description || defaultDescription,
+    amount: subscriptionInfo.amount,
+    currency: subscriptionInfo.currency,
+    interval: subscriptionInfo.interval,
+    intervalCount: subscriptionInfo.intervalCount,
+    trialPeriodDays: subscriptionInfo.trialPeriodDays,
+    currentPeriodStart: subscriptionInfo.currentPeriodStart,
+    currentPeriodEnd: subscriptionInfo.currentPeriodEnd,
+    billingUrl: subscriptionInfo.billingUrl,
+    planName: order.planName || order.productName,
+    productName: order.productName,
+    creditsAmount: order.creditsAmount,
+    creditsValidDays: order.creditsValidDays,
+    paymentProductId: order.paymentProductId,
+    paymentUserId: session.paymentInfo?.paymentUserId,
+  };
+}
+
+function buildOrderGrantCredit(
+  order: Order,
+  subscriptionNo: string | undefined,
+  currentPeriodEnd?: Date
+): NewCredit | undefined {
+  if (!order.creditsAmount || order.creditsAmount <= 0) {
+    return undefined;
+  }
+
+  const credits = order.creditsAmount;
+  const expiresAt = calculateCreditExpirationTime({
+    creditsValidDays: order.creditsValidDays || 0,
+    currentPeriodEnd,
+  });
+
+  return {
+    id: getUuid(),
+    userId: order.userId,
+    organizationId: order.organizationId,
+    userEmail: order.userEmail,
+    orderNo: order.orderNo,
+    subscriptionNo,
+    transactionNo: getSnowId(),
+    transactionType: CreditTransactionType.GRANT,
+    transactionScene:
+      order.paymentType === PaymentType.SUBSCRIPTION
+        ? CreditTransactionScene.SUBSCRIPTION
+        : CreditTransactionScene.PAYMENT,
+    credits,
+    remainingCredits: credits,
+    description: 'Grant credit',
+    expiresAt,
+    status: CreditStatus.ACTIVE,
+  };
+}
+
+async function handleSuccessfulOrderPayment({
+  order,
+  session,
+  useSessionSubscriptionStatus,
+  resetSubscriptionNo,
+  defaultSubscriptionDescription,
+}: {
+  order: Order;
+  session: PaymentSession;
+  useSessionSubscriptionStatus: boolean;
+  resetSubscriptionNo: boolean;
+  defaultSubscriptionDescription: string | undefined;
+}): Promise<void> {
+  const orderNo = order.orderNo;
+  if (!orderNo) {
+    throw new Error('invalid order');
+  }
+
+  ensureSubscriptionSession(order, session);
+
+  if (
+    order.status === OrderStatus.PAID &&
+    session.paymentStatus === PaymentStatus.SUCCESS
+  ) {
+    return;
+  }
+
+  const updateOrder = buildPaidOrderUpdate(session, resetSubscriptionNo);
+  const newSubscription = buildSubscriptionOnFirstPayment(
+    order,
+    session,
+    useSessionSubscriptionStatus,
+    defaultSubscriptionDescription
+  );
+  if (newSubscription) {
+    updateOrder.subscriptionId = session.subscriptionId;
+    updateOrder.subscriptionResult = JSON.stringify(session.subscriptionResult);
+    if (resetSubscriptionNo) {
+      updateOrder.subscriptionNo = newSubscription.subscriptionNo;
+    }
+  }
+
+  const newCredit = buildOrderGrantCredit(
+    order,
+    newSubscription?.subscriptionNo,
+    session.subscriptionInfo?.currentPeriodEnd
+  );
+
+  await updateOrderInTransaction({
+    orderNo,
+    updateOrder,
+    newSubscription,
+    newCredit,
+  });
+}
+
 /**
  * handle checkout success
  */
@@ -128,118 +302,23 @@ export async function handleCheckoutSuccess({
   order: Order; // checkout order
   session: PaymentSession; // payment session
 }) {
+  if (session.paymentStatus === PaymentStatus.SUCCESS) {
+    await handleSuccessfulOrderPayment({
+      order,
+      session,
+      useSessionSubscriptionStatus: true,
+      resetSubscriptionNo: true,
+      defaultSubscriptionDescription: 'Subscription Created',
+    });
+    return;
+  }
+
   const orderNo = order.orderNo;
   if (!orderNo) {
     throw new Error('invalid order');
   }
 
-  if (order.paymentType === PaymentType.SUBSCRIPTION) {
-    if (!session.subscriptionId || !session.subscriptionInfo) {
-      throw new Error('subscription id or subscription info not found');
-    }
-  }
-
-  // payment success
-  if (session.paymentStatus === PaymentStatus.SUCCESS) {
-    // update order status to be paid
-    const updateOrder: UpdateOrder = {
-      status: OrderStatus.PAID,
-      paymentResult: JSON.stringify(session.paymentResult),
-      paymentAmount: session.paymentInfo?.paymentAmount,
-      paymentCurrency: session.paymentInfo?.paymentCurrency,
-      discountAmount: session.paymentInfo?.discountAmount,
-      discountCurrency: session.paymentInfo?.discountCurrency,
-      discountCode: session.paymentInfo?.discountCode,
-      paymentEmail: session.paymentInfo?.paymentEmail,
-      paidAt: session.paymentInfo?.paidAt,
-      invoiceId: session.paymentInfo?.invoiceId,
-      invoiceUrl: session.paymentInfo?.invoiceUrl,
-      subscriptionNo: '',
-      transactionId: session.paymentInfo?.transactionId,
-      paymentUserName: session.paymentInfo?.paymentUserName,
-      paymentUserId: session.paymentInfo?.paymentUserId,
-    };
-
-    // new subscription
-    let newSubscription: NewSubscription | undefined = undefined;
-    const subscriptionInfo = session.subscriptionInfo;
-
-    // subscription first payment
-    if (subscriptionInfo) {
-      // new subscription
-      newSubscription = {
-        id: getUuid(),
-        subscriptionNo: getSnowId(),
-        userId: order.userId,
-        userEmail: order.paymentEmail || order.userEmail,
-        status: subscriptionInfo.status || SubscriptionStatus.ACTIVE,
-        paymentProvider: order.paymentProvider,
-        subscriptionId: subscriptionInfo.subscriptionId,
-        subscriptionResult: JSON.stringify(session.subscriptionResult),
-        productId: order.productId,
-        description: subscriptionInfo.description || 'Subscription Created',
-        amount: subscriptionInfo.amount,
-        currency: subscriptionInfo.currency,
-        interval: subscriptionInfo.interval,
-        intervalCount: subscriptionInfo.intervalCount,
-        trialPeriodDays: subscriptionInfo.trialPeriodDays,
-        currentPeriodStart: subscriptionInfo.currentPeriodStart,
-        currentPeriodEnd: subscriptionInfo.currentPeriodEnd,
-        billingUrl: subscriptionInfo.billingUrl,
-        planName: order.planName || order.productName,
-        productName: order.productName,
-        creditsAmount: order.creditsAmount,
-        creditsValidDays: order.creditsValidDays,
-        paymentProductId: order.paymentProductId,
-        paymentUserId: session.paymentInfo?.paymentUserId,
-      };
-
-      updateOrder.subscriptionNo = newSubscription.subscriptionNo;
-      updateOrder.subscriptionId = session.subscriptionId;
-      updateOrder.subscriptionResult = JSON.stringify(
-        session.subscriptionResult
-      );
-    }
-
-    // grant credit for order
-    let newCredit: NewCredit | undefined = undefined;
-    if (order.creditsAmount && order.creditsAmount > 0) {
-      const credits = order.creditsAmount;
-      const expiresAt =
-        credits > 0
-          ? calculateCreditExpirationTime({
-              creditsValidDays: order.creditsValidDays || 0,
-              currentPeriodEnd: subscriptionInfo?.currentPeriodEnd,
-            })
-          : null;
-
-      newCredit = {
-        id: getUuid(),
-        userId: order.userId,
-        userEmail: order.userEmail,
-        orderNo: order.orderNo,
-        subscriptionNo: newSubscription?.subscriptionNo,
-        transactionNo: getSnowId(),
-        transactionType: CreditTransactionType.GRANT,
-        transactionScene:
-          order.paymentType === PaymentType.SUBSCRIPTION
-            ? CreditTransactionScene.SUBSCRIPTION
-            : CreditTransactionScene.PAYMENT,
-        credits: credits,
-        remainingCredits: credits,
-        description: `Grant credit`,
-        expiresAt: expiresAt,
-        status: CreditStatus.ACTIVE,
-      };
-    }
-
-    await updateOrderInTransaction({
-      orderNo,
-      updateOrder,
-      newSubscription,
-      newCredit,
-    });
-  } else if (
+  if (
     session.paymentStatus === PaymentStatus.FAILED ||
     session.paymentStatus === PaymentStatus.CANCELED
   ) {
@@ -248,14 +327,18 @@ export async function handleCheckoutSuccess({
       status: OrderStatus.FAILED,
       paymentResult: JSON.stringify(session.paymentResult),
     });
-  } else if (session.paymentStatus === PaymentStatus.PROCESSING) {
+    return;
+  }
+
+  if (session.paymentStatus === PaymentStatus.PROCESSING) {
     // update order payment result
     await updateOrderByOrderNo(orderNo, {
       paymentResult: JSON.stringify(session.paymentResult),
     });
-  } else {
-    throw new Error('unknown payment status');
+    return;
   }
+
+  throw new Error('unknown payment status');
 }
 
 /**
@@ -268,117 +351,18 @@ export async function handlePaymentSuccess({
   order: Order; // checkout order
   session: PaymentSession; // payment session
 }) {
-  const orderNo = order.orderNo;
-  if (!orderNo) {
-    throw new Error('invalid order');
-  }
-
-  if (order.paymentType === PaymentType.SUBSCRIPTION) {
-    if (!session.subscriptionId || !session.subscriptionInfo) {
-      throw new Error('subscription id or subscription info not found');
-    }
-  }
-
-  // payment success
   if (session.paymentStatus === PaymentStatus.SUCCESS) {
-    // update order status to be paid
-    const updateOrder: UpdateOrder = {
-      status: OrderStatus.PAID,
-      paymentResult: JSON.stringify(session.paymentResult),
-      paymentAmount: session.paymentInfo?.paymentAmount,
-      paymentCurrency: session.paymentInfo?.paymentCurrency,
-      discountAmount: session.paymentInfo?.discountAmount,
-      discountCurrency: session.paymentInfo?.discountCurrency,
-      discountCode: session.paymentInfo?.discountCode,
-      paymentEmail: session.paymentInfo?.paymentEmail,
-      paymentUserName: session.paymentInfo?.paymentUserName,
-      paymentUserId: session.paymentInfo?.paymentUserId,
-      paidAt: session.paymentInfo?.paidAt,
-      invoiceId: session.paymentInfo?.invoiceId,
-      invoiceUrl: session.paymentInfo?.invoiceUrl,
-    };
-
-    // new subscription
-    let newSubscription: NewSubscription | undefined = undefined;
-    const subscriptionInfo = session.subscriptionInfo;
-
-    // subscription first payment
-    if (subscriptionInfo) {
-      // new subscription
-      newSubscription = {
-        id: getUuid(),
-        subscriptionNo: getSnowId(),
-        userId: order.userId,
-        userEmail: order.paymentEmail || order.userEmail,
-        status: SubscriptionStatus.ACTIVE,
-        paymentProvider: order.paymentProvider,
-        subscriptionId: subscriptionInfo.subscriptionId,
-        subscriptionResult: JSON.stringify(session.subscriptionResult),
-        productId: order.productId,
-        description: subscriptionInfo.description,
-        amount: subscriptionInfo.amount,
-        currency: subscriptionInfo.currency,
-        interval: subscriptionInfo.interval,
-        intervalCount: subscriptionInfo.intervalCount,
-        trialPeriodDays: subscriptionInfo.trialPeriodDays,
-        currentPeriodStart: subscriptionInfo.currentPeriodStart,
-        currentPeriodEnd: subscriptionInfo.currentPeriodEnd,
-        planName: order.planName || order.productName,
-        billingUrl: subscriptionInfo.billingUrl,
-        productName: order.productName,
-        creditsAmount: order.creditsAmount,
-        creditsValidDays: order.creditsValidDays,
-        paymentProductId: order.paymentProductId,
-        paymentUserId: session.paymentInfo?.paymentUserId,
-      };
-
-      updateOrder.subscriptionId = session.subscriptionId;
-      updateOrder.subscriptionResult = JSON.stringify(
-        session.subscriptionResult
-      );
-    }
-
-    // grant credit for order
-    let newCredit: NewCredit | undefined = undefined;
-    if (order.creditsAmount && order.creditsAmount > 0) {
-      const credits = order.creditsAmount;
-      const expiresAt =
-        credits > 0
-          ? calculateCreditExpirationTime({
-              creditsValidDays: order.creditsValidDays || 0,
-              currentPeriodEnd: subscriptionInfo?.currentPeriodEnd,
-            })
-          : null;
-
-      newCredit = {
-        id: getUuid(),
-        userId: order.userId,
-        userEmail: order.userEmail,
-        orderNo: order.orderNo,
-        subscriptionNo: newSubscription?.subscriptionNo,
-        transactionNo: getSnowId(),
-        transactionType: CreditTransactionType.GRANT,
-        transactionScene:
-          order.paymentType === PaymentType.SUBSCRIPTION
-            ? CreditTransactionScene.SUBSCRIPTION
-            : CreditTransactionScene.PAYMENT,
-        credits: credits,
-        remainingCredits: credits,
-        description: `Grant credit`,
-        expiresAt: expiresAt,
-        status: CreditStatus.ACTIVE,
-      };
-    }
-
-    await updateOrderInTransaction({
-      orderNo,
-      updateOrder,
-      newSubscription,
-      newCredit,
+    await handleSuccessfulOrderPayment({
+      order,
+      session,
+      useSessionSubscriptionStatus: false,
+      resetSubscriptionNo: false,
+      defaultSubscriptionDescription: undefined,
     });
-  } else {
-    throw new Error('unknown payment status');
+    return;
   }
+
+  throw new Error('unknown payment status');
 }
 
 export async function handleSubscriptionRenewal({
@@ -425,6 +409,7 @@ export async function handleSubscriptionRenewal({
       id: getUuid(),
       orderNo: orderNo,
       userId: subscription.userId,
+      organizationId: subscription.organizationId,
       userEmail: subscription.userEmail,
       status: OrderStatus.PAID,
       amount: subscription.amount,
@@ -464,17 +449,15 @@ export async function handleSubscriptionRenewal({
     let newCredit: NewCredit | undefined = undefined;
     if (order.creditsAmount && order.creditsAmount > 0) {
       const credits = order.creditsAmount;
-      const expiresAt =
-        credits > 0
-          ? calculateCreditExpirationTime({
-              creditsValidDays: order.creditsValidDays || 0,
-              currentPeriodEnd: subscriptionInfo?.currentPeriodEnd,
-            })
-          : null;
+      const expiresAt = calculateCreditExpirationTime({
+        creditsValidDays: order.creditsValidDays || 0,
+        currentPeriodEnd: subscriptionInfo?.currentPeriodEnd,
+      });
 
       newCredit = {
         id: getUuid(),
         userId: order.userId,
+        organizationId: order.organizationId,
         userEmail: order.userEmail,
         orderNo: order.orderNo,
         subscriptionNo: subscription.subscriptionNo,
@@ -484,10 +467,10 @@ export async function handleSubscriptionRenewal({
           order.paymentType === PaymentType.SUBSCRIPTION
             ? CreditTransactionScene.SUBSCRIPTION
             : CreditTransactionScene.PAYMENT,
-        credits: credits,
+        credits,
         remainingCredits: credits,
-        description: `Grant credit`,
-        expiresAt: expiresAt,
+        description: 'Grant credit',
+        expiresAt,
         status: CreditStatus.ACTIVE,
       };
     }
@@ -520,10 +503,8 @@ export async function handleSubscriptionUpdated({
     throw new Error('invalid subscription info');
   }
 
-  let updateSubscriptionStatus: SubscriptionStatus = subscriptionInfo.status;
-
   await updateSubscriptionBySubscriptionNo(subscriptionNo, {
-    status: updateSubscriptionStatus,
+    status: subscriptionInfo.status,
     currentPeriodStart: subscriptionInfo.currentPeriodStart,
     currentPeriodEnd: subscriptionInfo.currentPeriodEnd,
     canceledAt: subscriptionInfo.canceledAt || null,

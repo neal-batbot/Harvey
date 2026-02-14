@@ -1,37 +1,46 @@
-import { getTranslations } from 'next-intl/server';
-
 import {
   PaymentInterval,
   PaymentOrder,
   PaymentPrice,
   PaymentType,
 } from '@/extensions/payment/types';
+import pricingEn from '@/config/locale/messages/en/pricing.json';
+import pricingZh from '@/config/locale/messages/zh/pricing.json';
 import { getSnowId, getUuid } from '@/shared/lib/hash';
 import { respData, respErr } from '@/shared/lib/resp';
 import { getAllConfigs } from '@/shared/models/config';
+import { findUserById } from '@/shared/models/user';
 import {
   createOrder,
   NewOrder,
   OrderStatus,
   updateOrderByOrderNo,
 } from '@/shared/models/order';
-import { getUserInfo } from '@/shared/models/user';
+import { resolveApiUser } from '@/shared/services/auth';
+import { resolveOrganizationContext } from '@/shared/services/tenant';
 import { getPaymentService } from '@/shared/services/payment';
 import { PricingCurrency } from '@/shared/types/blocks/pricing';
 
 export async function POST(req: Request) {
   try {
-    const { product_id, currency, locale, payment_provider, metadata } =
+    const {
+      product_id,
+      currency,
+      locale,
+      payment_provider,
+      metadata,
+      organizationId: requestOrganizationId,
+    } =
       await req.json();
     if (!product_id) {
       return respErr('product_id is required');
     }
 
-    const t = await getTranslations({
-      locale: locale || 'en',
-      namespace: 'pricing',
-    });
-    const pricing = t.raw('pricing');
+    const pricingCatalog =
+      String(locale || 'en').toLowerCase().startsWith('zh')
+        ? (pricingZh as any)
+        : (pricingEn as any);
+    const pricing = pricingCatalog?.pricing || {};
 
     const pricingItem = pricing.items.find(
       (item: any) => item.product_id === product_id
@@ -46,9 +55,21 @@ export async function POST(req: Request) {
     }
 
     // get sign user
-    const user = await getUserInfo();
+    const user = await resolveApiUser();
     if (!user || !user.email) {
       return respErr('no auth, please sign in');
+    }
+    const dbUser = await findUserById(user.id);
+    const orgContext = await resolveOrganizationContext({
+      userId: user.id,
+      fallbackOrgId: dbUser?.currentOrgId,
+      requestedOrgId:
+        typeof requestOrganizationId === 'string'
+          ? requestOrganizationId
+          : null,
+    });
+    if (!orgContext.ok) {
+      return respErr(orgContext.error, { status: orgContext.status });
     }
 
     // get configs
@@ -214,6 +235,7 @@ export async function POST(req: Request) {
         app_name: configs.app_name,
         order_no: orderNo,
         user_id: user.id,
+        organization_id: orgContext.organizationId,
         ...(metadata || {}),
       },
       successUrl: `${configs.app_url}/api/payment/callback?order_no=${orderNo}`,
@@ -250,6 +272,7 @@ export async function POST(req: Request) {
       id: getUuid(),
       orderNo: orderNo,
       userId: user.id,
+      organizationId: orgContext.organizationId,
       userEmail: user.email,
       status: OrderStatus.PENDING,
       amount: checkoutAmount, // use the amount for selected currency

@@ -321,6 +321,51 @@ describe("credit gateway", () => {
     }
   })
 
+  it("accepts x-organization-id as tenant header", async () => {
+    const devkit = mockDevkitFetch({ remainingCredits: 10 })
+    const { state } = devkit
+
+    const originalDevkitUrl = process.env.HARVEY_DEVKIT_BASE_URL
+    const originalInternalKey = process.env.HARVEY_INTERNAL_API_KEY
+    const originalCreditCheck = process.env.HARVEY_CREDIT_CHECK
+    process.env.HARVEY_DEVKIT_BASE_URL = "http://devkit.local"
+    process.env.HARVEY_INTERNAL_API_KEY = "test-internal-key"
+    process.env.HARVEY_CREDIT_CHECK = "true"
+    streamMode = "finish"
+
+    const { startHarveyApiServer } = await import(
+      "../../src/main/lib/harvey/openai-api?creditTest=orgHeader"
+    )
+    const apiServer = startHarveyApiServer(0)
+
+    try {
+      const apiUrl = await getServerBaseUrl(apiServer)
+      const response = await postJson(
+        `${apiUrl}/v1/chat/completions`,
+        {
+          model: "glm-5",
+          messages: [{ role: "user", content: "hello" }],
+        },
+        {
+          "x-organization-id": "org-test",
+          "x-user-id": "user-test",
+        },
+      )
+      if (response.status !== 200) {
+        throw new Error(`Unexpected status ${response.status}: ${response.body}`)
+      }
+
+      expect(state.creditChecks).toBeGreaterThan(0)
+      expect(state.consumes).toBe(1)
+    } finally {
+      await apiServer.close()
+      devkit.restore()
+      process.env.HARVEY_DEVKIT_BASE_URL = originalDevkitUrl
+      process.env.HARVEY_INTERNAL_API_KEY = originalInternalKey
+      process.env.HARVEY_CREDIT_CHECK = originalCreditCheck
+    }
+  })
+
   it("does not consume when upstream errors", async () => {
     const devkit = mockDevkitFetch({ remainingCredits: 10 })
     const { state } = devkit

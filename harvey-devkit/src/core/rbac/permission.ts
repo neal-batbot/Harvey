@@ -12,6 +12,14 @@ import {
 export const PERMISSIONS = {
   // Admin access
   ADMIN_ACCESS: 'admin.access',
+  ORGANIZATIONS_READ: 'admin.organizations.read',
+  ORGANIZATIONS_WRITE: 'admin.organizations.write',
+  USAGE_READ: 'admin.usage.read',
+  SKILL_PACKS_READ: 'admin.skill-packs.read',
+  SKILL_PACKS_WRITE: 'admin.skill-packs.write',
+  AUDIT_READ: 'admin.audit.read',
+  PLANS_READ: 'admin.plans.read',
+  PLANS_WRITE: 'admin.plans.write',
 
   // Users
   USERS_READ: 'admin.users.read',

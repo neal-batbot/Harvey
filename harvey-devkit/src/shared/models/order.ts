@@ -237,10 +237,14 @@ export async function updateOrderInTransaction({
         .where(eq(credit.orderNo, orderNo));
 
       if (!existingCredit) {
+        const creditToCreate =
+          result.order?.orderNo && newCredit.orderNo !== result.order.orderNo
+            ? { ...newCredit, orderNo: result.order.orderNo }
+            : newCredit;
         // create credit
         const [creditResult] = await tx
           .insert(credit)
-          .values(newCredit)
+          .values(creditToCreate)
           .returning();
 
         existingCredit = creditResult;

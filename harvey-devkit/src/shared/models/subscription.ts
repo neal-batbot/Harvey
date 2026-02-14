@@ -168,6 +168,26 @@ export async function getCurrentSubscription(userId: string) {
   return result;
 }
 
+export async function getCurrentOrganizationSubscription(organizationId: string) {
+  const [result] = await db()
+    .select()
+    .from(subscription)
+    .where(
+      and(
+        eq(subscription.organizationId, organizationId),
+        inArray(subscription.status, [
+          SubscriptionStatus.ACTIVE,
+          SubscriptionStatus.PENDING_CANCEL,
+          SubscriptionStatus.TRIALING,
+        ])
+      )
+    )
+    .orderBy(desc(subscription.createdAt))
+    .limit(1);
+
+  return result;
+}
+
 /**
  * get subscriptions count
  */

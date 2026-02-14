@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   if (!user) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
-  const allowed = await hasPermission(user.id, PERMISSIONS.ADMIN_ACCESS);
+  const allowed = await hasPermission(user.id, PERMISSIONS.SKILL_PACKS_READ);
   if (!allowed) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   }
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   if (!user) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
-  const allowed = await hasPermission(user.id, PERMISSIONS.ADMIN_ACCESS);
+  const allowed = await hasPermission(user.id, PERMISSIONS.SKILL_PACKS_WRITE);
   if (!allowed) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   }

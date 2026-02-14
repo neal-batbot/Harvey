@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/core/db';
 import { user } from '@/config/db/schema';
 import { respData, respErr } from '@/shared/lib/resp';
+import { createAuditEvent } from '@/shared/models/audit';
 import { resolveApiUser } from '@/shared/services/auth';
 import { isOrgMember } from '@/shared/models/org-member';
 
@@ -36,6 +37,19 @@ export async function POST(req: Request) {
       .set({ currentOrgId: organizationId })
       .where(eq(user.id, currentUser.id))
       .returning();
+
+    try {
+      await createAuditEvent({
+        organizationId,
+        actorUserId: currentUser.id,
+        action: 'organization.switch',
+        resourceType: 'organization',
+        resourceId: organizationId,
+        metadata: { currentOrgId: updated.currentOrgId },
+      });
+    } catch (auditError) {
+      console.warn('write audit event failed (non-blocking):', auditError);
+    }
 
     return respData({
       currentOrgId: updated.currentOrgId,

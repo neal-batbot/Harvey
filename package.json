@@ -35,6 +35,8 @@
     "test:harvey-api": "bun test tests/harvey-api/",
     "test:e2e": "node scripts/web-chat-smoke.mjs",
     "test:all": "bun test && bun test tests/devkit/ && bun test tests/harvey-api/",
+    "saas:smoke:m0m1": "node scripts/smoke-saas-m0-m1.mjs",
+    "saas:smoke:m5": "node scripts/smoke-saas-m5-payment.mjs",
     "logs:errors": "node scripts/monitor-errors.mjs",
     "logs:errors:follow": "node scripts/monitor-errors.mjs --follow",
     "ts:check": "tsgo --noEmit",

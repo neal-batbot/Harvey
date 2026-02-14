@@ -81,6 +81,7 @@ export async function createCredit(newCredit: NewCredit) {
 // get credits
 export async function getCredits({
   userId,
+  organizationId,
   status,
   transactionType,
   getUser = false,
@@ -88,6 +89,7 @@ export async function getCredits({
   limit = 30,
 }: {
   userId?: string;
+  organizationId?: string | null;
   status?: CreditStatus;
   transactionType?: CreditTransactionType;
   getUser?: boolean;
@@ -100,6 +102,7 @@ export async function getCredits({
     .where(
       and(
         userId ? eq(credit.userId, userId) : undefined,
+        organizationId ? eq(credit.organizationId, organizationId) : undefined,
         status ? eq(credit.status, status) : undefined,
         transactionType
           ? eq(credit.transactionType, transactionType)
@@ -120,10 +123,12 @@ export async function getCredits({
 // get credits count
 export async function getCreditsCount({
   userId,
+  organizationId,
   status,
   transactionType,
 }: {
   userId?: string;
+  organizationId?: string | null;
   status?: CreditStatus;
   transactionType?: CreditTransactionType;
 }): Promise<number> {
@@ -133,6 +138,7 @@ export async function getCreditsCount({
     .where(
       and(
         userId ? eq(credit.userId, userId) : undefined,
+        organizationId ? eq(credit.organizationId, organizationId) : undefined,
         status ? eq(credit.status, status) : undefined,
         transactionType
           ? eq(credit.transactionType, transactionType)
@@ -174,6 +180,7 @@ export async function consumeCredits({
       .where(
         and(
           eq(credit.userId, userId),
+          organizationId ? eq(credit.organizationId, organizationId) : undefined,
           eq(credit.transactionType, CreditTransactionType.GRANT),
           eq(credit.status, CreditStatus.ACTIVE),
           gt(credit.remainingCredits, 0),
@@ -212,6 +219,9 @@ export async function consumeCredits({
         .where(
           and(
             eq(credit.userId, userId),
+            organizationId
+              ? eq(credit.organizationId, organizationId)
+              : undefined,
             eq(credit.transactionType, CreditTransactionType.GRANT),
             eq(credit.status, CreditStatus.ACTIVE),
             gt(credit.remainingCredits, 0),
@@ -301,7 +311,10 @@ export async function consumeCredits({
 }
 
 // get remaining credits
-export async function getRemainingCredits(userId: string): Promise<number> {
+export async function getRemainingCredits(
+  userId: string,
+  organizationId?: string | null
+): Promise<number> {
   const currentTime = new Date();
 
   const [result] = await db()
@@ -312,6 +325,7 @@ export async function getRemainingCredits(userId: string): Promise<number> {
     .where(
       and(
         eq(credit.userId, userId),
+        organizationId ? eq(credit.organizationId, organizationId) : undefined,
         eq(credit.transactionType, CreditTransactionType.GRANT),
         eq(credit.status, CreditStatus.ACTIVE),
         gt(credit.remainingCredits, 0),
