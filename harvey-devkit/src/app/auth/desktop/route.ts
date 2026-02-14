@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   const session = await auth.api.getSession({ headers: request.headers });
 
   if (!session?.user) {
-    const signInUrl = `${envConfigs.app_url}/api/auth/sign-in?callbackUrl=${encodeURIComponent(
+    const signInUrl = `${envConfigs.app_url}/sign-in?callbackUrl=${encodeURIComponent(
       url.toString()
     )}`;
     if (url.searchParams.get('auto') === 'true') {
