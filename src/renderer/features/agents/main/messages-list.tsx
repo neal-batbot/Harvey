@@ -1193,6 +1193,7 @@ export const SimpleIsolatedMessagesList = memo(function SimpleIsolatedMessagesLi
           key={userMsgId}
           userMsgId={userMsgId}
           subChatId={subChatId}
+          chatId={subChatId}
           isMobile={isMobile}
           sandboxSetupStatus={sandboxSetupStatus}
           isSubChatsSidebarOpen={isSubChatsSidebarOpen}

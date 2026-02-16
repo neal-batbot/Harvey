@@ -136,7 +136,7 @@ export const mobileDeviceAtomFamily = atomFamily((chatId: string) =>
 // Loading sub-chats: Map<subChatId, parentChatId>
 // Used to show loading indicators on tabs and sidebar
 // Set when generation starts, cleared when onFinish fires
-export const loadingSubChatsAtom = atom<Map<string, string>>(new Map())
+export const loadingSubChatsAtom = atom<Map<string, string>>(new Map<string, string>())
 
 // Helper to set loading state
 export const setLoading = (
@@ -550,7 +550,7 @@ export const subChatFilesAtom = atom<Map<string, SubChatFileChange[]>>(
 
 // Mapping from subChatId to chatId (workspace ID) for aggregating stats
 // Map<subChatId, chatId>
-export const subChatToChatMapAtom = atom<Map<string, string>>(new Map())
+export const subChatToChatMapAtom = atom<Map<string, string>>(new Map<string, string>())
 
 // Filter files for diff sidebar (null = show all files)
 // When set, AgentDiffView will only show files matching these paths
@@ -671,11 +671,11 @@ export const lastSelectedBranchesAtom = atomWithStorage<
 
 // Compacting status per sub-chat
 // Set<subChatId> - subChats currently being compacted
-export const compactingSubChatsAtom = atom<Set<string>>(new Set())
+export const compactingSubChatsAtom = atom<Set<string>>(new Set<string>())
 
 // Track IDs of chats/subchats created in this browser session (NOT persisted - resets on reload)
 // Used to determine whether to show placeholder + typewriter effect
-export const justCreatedIdsAtom = atom<Set<string>>(new Set())
+export const justCreatedIdsAtom = atom<Set<string>>(new Set<string>())
 
 // Pending user questions from AskUserQuestion tool
 // Set when Claude requests user input, cleared when answered or skipped
@@ -694,7 +694,7 @@ export type PendingUserQuestion = {
   }>
 }
 // Map<subChatId, PendingUserQuestion> - supports multiple pending questions across workspaces
-export const pendingUserQuestionsAtom = atom<Map<string, PendingUserQuestion>>(new Map())
+export const pendingUserQuestionsAtom = atom<Map<string, PendingUserQuestion>>(new Map<string, PendingUserQuestion>())
 
 // Legacy type alias for backwards compatibility
 export type PendingUserQuestions = PendingUserQuestion
@@ -702,11 +702,11 @@ export type PendingUserQuestions = PendingUserQuestion
 // Expired user questions - questions that timed out but should still be answerable
 // When answered, responses are sent as normal user messages instead of tool approvals
 // Map<subChatId, PendingUserQuestion>
-export const expiredUserQuestionsAtom = atom<Map<string, PendingUserQuestion>>(new Map())
+export const expiredUserQuestionsAtom = atom<Map<string, PendingUserQuestion>>(new Map<string, PendingUserQuestion>())
 
 // Track sub-chats with pending plan approval (plan ready but not yet implemented)
 // Map<subChatId, parentChatId> - allows filtering by workspace
-export const pendingPlanApprovalsAtom = atom<Map<string, string>>(new Map())
+export const pendingPlanApprovalsAtom = atom<Map<string, string>>(new Map<string, string>())
 
 // Pending "Build plan" trigger - set by ChatView sidebar, consumed by ChatViewInner
 // Contains subChatId to approve, null when no pending approval

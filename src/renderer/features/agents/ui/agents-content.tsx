@@ -5,11 +5,11 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import { useQuery } from "@tanstack/react-query"
 // import { useSearchParams, useRouter } from "next/navigation" // Desktop doesn't use next/navigation
 // Desktop: mock Next.js navigation hooks
-const useSearchParams = () => ({ get: () => null })
-const useRouter = () => ({ push: () => {}, replace: () => {} })
+const useSearchParams = () => ({ get: (_key?: string) => null })
+const useRouter = () => ({ push: (..._args: any[]) => {}, replace: (..._args: any[]) => {} })
 // Desktop: mock Clerk hooks
 const useUser = () => ({ user: null })
-const useClerk = () => ({ signOut: () => {} })
+const useClerk = () => ({ signOut: (..._args: any[]) => {} })
 import {
   selectedAgentChatIdAtom,
   selectedChatIsRemoteAtom,
@@ -169,7 +169,7 @@ export function AgentsContent() {
   }, [activeSubChatName])
 
   // Fetch teams for header
-  const { data: teams } = api.teams.getUserTeams.useQuery(undefined, {
+  const { data: teams } = (api.teams.getUserTeams as any).useQuery(undefined, {
     enabled: !!selectedTeamId,
   })
   const selectedTeam = teams?.find((t: any) => t.id === selectedTeamId) as any
@@ -193,7 +193,7 @@ export function AgentsContent() {
   }, [betaAutomationsEnabled, automationsData, setBetaAutomationsEnabled])
 
   // Fetch agent chats for keyboard navigation and mobile view
-  const { data: agentChats } = api.agents.getAgentChats.useQuery(
+  const { data: agentChats } = (api.agents.getAgentChats as any).useQuery(
     { teamId: selectedTeamId! },
     { enabled: !!selectedTeamId },
   )
@@ -208,7 +208,7 @@ export function AgentsContent() {
   }, [projects])
 
   // Fetch current chat data for preview info
-  const { data: chatData } = api.agents.getAgentChat.useQuery(
+  const { data: chatData } = (api.agents.getAgentChat as any).useQuery(
     { chatId: selectedChatId! },
     { enabled: !!selectedChatId },
   )
@@ -310,7 +310,7 @@ export function AgentsContent() {
   const sortedChats = agentChats
     ? [...agentChats].sort(
         (a, b) =>
-          new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(),
+          new Date((b as any).updated_at ?? (b as any).updatedAt ?? 0).getTime() - new Date((a as any).updated_at ?? (a as any).updatedAt ?? 0).getTime(),
       )
     : []
 
@@ -897,7 +897,7 @@ export function AgentsContent() {
                 isSidebarOpen={false}
                 onToggleSidebar={() => {}}
                 selectedTeamName={selectedTeam?.name}
-                selectedTeamImageUrl={selectedTeam?.image_url}
+                selectedTeamImageUrl={(selectedTeam as any)?.image_url ?? undefined}
                 isMobileFullscreen={true}
                 onBackToChats={() => {
                   setMobileViewMode("chats")
@@ -989,7 +989,7 @@ export function AgentsContent() {
                 isSidebarOpen={sidebarOpen}
                 onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
                 selectedTeamName={selectedTeam?.name}
-                selectedTeamImageUrl={selectedTeam?.image_url}
+                selectedTeamImageUrl={(selectedTeam as any)?.image_url ?? undefined}
               />
             </div>
           ) : selectedDraftId || showNewChatForm ? (
@@ -1009,9 +1009,7 @@ export function AgentsContent() {
       {/* Quick-switch dialog - Agents (Opt+Ctrl+Tab) */}
       <AgentsQuickSwitchDialog
         isOpen={quickSwitchOpen}
-        chats={
-          quickSwitchOpen ? (frozenRecentChatsRef.current ?? []) : recentChats
-        }
+        chats={(quickSwitchOpen ? (frozenRecentChatsRef.current ?? []) : recentChats) as any}
         selectedIndex={quickSwitchSelectedIndex}
         projectsMap={projectsMap}
         onHover={setQuickSwitchSelectedIndex}

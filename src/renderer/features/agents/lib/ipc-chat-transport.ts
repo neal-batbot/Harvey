@@ -17,6 +17,7 @@ import {
 import { appStore } from "../../../lib/jotai-store"
 import { trpcClient } from "../../../lib/trpc"
 import { mapClaudeChunkToStreamEvent } from "../../../../../packages/protocol/src"
+import { mapSsePayloadToStreamEvent } from "../../../../../packages/transport/src"
 import {
   askUserQuestionResultsAtom,
   compactingSubChatsAtom,
@@ -138,6 +139,10 @@ type ImageAttachment = {
   filename?: string
 }
 
+function generateStreamId(): string {
+  return `harvey_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+}
+
 export class IPCChatTransport implements ChatTransport<UIMessage> {
   constructor(private config: IPCChatTransportConfig) {}
 
@@ -171,7 +176,19 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
 
     // Read model selection dynamically (so model changes apply to existing chats)
     const selectedModelId = appStore.get(lastSelectedModelIdAtom)
-    const modelString = MODEL_ID_MAP[selectedModelId] || MODEL_ID_MAP["opus"]
+    const modelString = MODEL_ID_MAP[selectedModelId] || selectedModelId || MODEL_ID_MAP["opus"]
+
+    // Optional migration mode: proxy chat via Harvey-DevKit gateway
+    const useDevkitGateway =
+      String(import.meta.env.VITE_HARVEY_CHAT_VIA_DEVKIT || '').toLowerCase() === 'true'
+
+    if (useDevkitGateway) {
+      return this.sendMessagesViaDevkit({
+        options,
+        modelString,
+        thinkingEnabled,
+      })
+    }
 
     const storedCustomConfig = appStore.get(
       customClaudeConfigAtom,
@@ -199,9 +216,6 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
 
     return new ReadableStream({
       start: (controller) => {
-        // #region agent log
-        fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ipc-chat-transport.ts:start',message:'stream start',data:{subChatId:this.config.subChatId,chatId:this.config.chatId,cwd:this.config.cwd,projectPath:this.config.projectPath||null,hasCustomConfig:!!customConfig},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H1'})}).catch(()=>{});
-        // #endregion agent log
         let firstChunkReceived = false
         const firstChunkTimer = setTimeout(() => {
           if (firstChunkReceived) return
@@ -229,9 +243,6 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
           },
           {
             onData: (chunk: UIMessageChunk) => {
-              // #region agent log
-              fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ipc-chat-transport.ts:onData',message:'chunk received',data:{subChatId:this.config.subChatId,type:chunk.type},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H1'})}).catch(()=>{});
-              // #endregion agent log
               if (!firstChunkReceived) {
                 firstChunkReceived = true
                 clearTimeout(firstChunkTimer)
@@ -468,9 +479,6 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
               }
             },
             onError: (err: Error) => {
-              // #region agent log
-              fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ipc-chat-transport.ts:onError',message:'stream error',data:{subChatId:this.config.subChatId,error:err.message},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H2'})}).catch(()=>{});
-              // #endregion agent log
               clearTimeout(firstChunkTimer)
               console.log(`[SD] R:ERROR sub=${subId} n=${chunkCount} last=${lastChunkType} err=${err.message}`)
               // Track transport errors in Sentry
@@ -489,9 +497,6 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
               controller.error(err)
             },
             onComplete: () => {
-              // #region agent log
-              fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'ipc-chat-transport.ts:onComplete',message:'stream complete',data:{subChatId:this.config.subChatId,lastChunkType},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H3'})}).catch(()=>{});
-              // #endregion agent log
               clearTimeout(firstChunkTimer)
               console.log(`[SD] R:COMPLETE sub=${subId} n=${chunkCount} last=${lastChunkType}`)
               // Note: Don't clear pending questions here - let active-chat.tsx handle it
@@ -518,6 +523,235 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
             // Already closed
           }
         })
+      },
+    })
+  }
+
+  private async sendMessagesViaDevkit(input: {
+    options: { messages: UIMessage[]; abortSignal?: AbortSignal }
+    modelString: string
+    thinkingEnabled: boolean
+  }): Promise<ReadableStream<UIMessageChunk>> {
+    const { options, modelString, thinkingEnabled } = input
+
+    const provider =
+      modelString.startsWith('dify/')
+        ? 'dify'
+        : modelString.includes('claude')
+          ? 'anthropic'
+          : modelString.startsWith('glm')
+            ? 'zhipu'
+            : modelString.startsWith('gpt-') || modelString.startsWith('o1') || modelString.startsWith('o3')
+              ? 'openai'
+              : 'openrouter'
+
+    const payload = {
+      messages: options.messages,
+      model: modelString,
+      provider,
+      reasoning: Boolean(thinkingEnabled),
+    }
+
+    const apiBase = window.desktopApi?.getApiBaseUrl
+      ? await window.desktopApi.getApiBaseUrl()
+      : ((import.meta.env.VITE_HARVEY_BACKEND_URL as string | undefined) || '').replace(/\/$/, '')
+
+    if (!apiBase) {
+      throw new Error('Harvey backend URL is not configured')
+    }
+
+    const endpoint = `${apiBase.replace(/\/$/, '')}/api/chat/harvey`
+
+    if (window.desktopApi?.streamFetch) {
+      const streamId = generateStreamId()
+      const result = await window.desktopApi.streamFetch(streamId, endpoint, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+
+      if (!result.ok) {
+        throw new Error(result.error || `DevKit gateway failed: ${result.status}`)
+      }
+
+      return this.createDesktopSseStream(streamId, options.abortSignal)
+    }
+
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+      signal: options.abortSignal,
+    })
+
+    if (!response.ok || !response.body) {
+      const text = await response.text().catch(() => '')
+      throw new Error(text || `DevKit gateway failed: ${response.status}`)
+    }
+
+    return this.createFetchSseStream(response.body, options.abortSignal)
+  }
+
+  private createDesktopSseStream(
+    streamId: string,
+    abortSignal?: AbortSignal,
+  ): ReadableStream<UIMessageChunk> {
+    const decoder = new TextDecoder()
+    let buffer = ''
+
+    const queue: UIMessageChunk[] = []
+    let done = false
+    let err: Error | null = null
+    let resolveNext: ((value: void) => void) | null = null
+
+    const wake = () => {
+      resolveNext?.()
+      resolveNext = null
+    }
+
+    const processBytes = (bytes: Uint8Array) => {
+      buffer += decoder.decode(bytes, { stream: true })
+      const lines = buffer.split('\\n')
+      buffer = lines.pop() || ''
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue
+        const data = line.slice(6).trim()
+        if (!data || data === '[DONE]') {
+          done = true
+          wake()
+          continue
+        }
+
+        const event = mapSsePayloadToStreamEvent(data)
+        if (event.type === 'done') {
+          done = true
+          wake()
+          continue
+        }
+        if (event.type === 'error') {
+          err = new Error(event.message)
+          wake()
+          continue
+        }
+
+        try {
+          queue.push(JSON.parse(data))
+          wake()
+        } catch {
+          // ignore malformed frame
+        }
+      }
+    }
+
+    const cleanupChunk = window.desktopApi.onStreamChunk(streamId, processBytes)
+    const cleanupDone = window.desktopApi.onStreamDone(streamId, () => {
+      done = true
+      wake()
+    })
+    const cleanupError = window.desktopApi.onStreamError(streamId, (message) => {
+      err = new Error(message)
+      wake()
+    })
+
+    const cleanup = () => {
+      cleanupChunk?.()
+      cleanupDone?.()
+      cleanupError?.()
+    }
+
+    abortSignal?.addEventListener('abort', () => {
+      done = true
+      cleanup()
+      wake()
+    })
+
+    return new ReadableStream({
+      pull: async (controller) => {
+        while (queue.length === 0 && !done && !err) {
+          await new Promise<void>((resolve) => {
+            resolveNext = resolve
+          })
+        }
+
+        if (err) {
+          cleanup()
+          controller.error(err)
+          return
+        }
+
+        if (queue.length > 0) {
+          controller.enqueue(queue.shift()!)
+          return
+        }
+
+        if (done) {
+          cleanup()
+          controller.close()
+        }
+      },
+      cancel: () => {
+        cleanup()
+      },
+    })
+  }
+
+  private createFetchSseStream(
+    body: ReadableStream<Uint8Array>,
+    abortSignal?: AbortSignal,
+  ): ReadableStream<UIMessageChunk> {
+    const reader = body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+
+    abortSignal?.addEventListener('abort', () => {
+      void reader.cancel()
+    })
+
+    return new ReadableStream({
+      pull: async (controller) => {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) {
+            controller.close()
+            return
+          }
+
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split('\\n')
+          buffer = lines.pop() || ''
+
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue
+            const data = line.slice(6).trim()
+            if (!data || data === '[DONE]') {
+              controller.close()
+              return
+            }
+
+            const event = mapSsePayloadToStreamEvent(data)
+            if (event.type === 'done') {
+              controller.close()
+              return
+            }
+            if (event.type === 'error') {
+              controller.error(new Error(event.message))
+              return
+            }
+
+            try {
+              controller.enqueue(JSON.parse(data))
+              return
+            } catch {
+              // keep reading
+            }
+          }
+        }
+      },
+      cancel: async () => {
+        await reader.cancel().catch(() => undefined)
       },
     })
   }

@@ -70,7 +70,7 @@ export const remoteApi = {
   async getTeams(): Promise<Team[]> {
     try {
       const teams = await remoteTrpc.teams.getUserTeams.query()
-      return teams.map((t) => ({ id: t.id, name: t.name }))
+      return teams.map((t: any) => ({ id: t.id, name: t.name }))
     } catch (error) {
       console.warn("[remoteApi] getUserTeams failed, falling back to organizations", error)
       return await fetchOrganizations()

@@ -21,7 +21,7 @@ interface FileAgent {
   tools?: string[]
   disallowedTools?: string[]
   model?: "sonnet" | "opus" | "haiku" | "inherit"
-  source: "user" | "project"
+  source: "user" | "project" | "plugin"
   path: string
 }
 
@@ -196,7 +196,7 @@ function CreateAgentForm({
   isSaving,
   hasProject,
 }: {
-  onCreated: (data: { name: string; description: string; prompt: string; model?: string; source: "user" | "project" }) => void
+  onCreated: (data: { name: string; description: string; prompt: string; model?: string; source: "user" | "project" | "plugin" }) => void
   onCancel: () => void
   isSaving: boolean
   hasProject: boolean
@@ -317,7 +317,7 @@ export function AgentsCustomAgentsTab() {
   const createMutation = trpc.agents.create.useMutation()
 
   const handleCreate = useCallback(async (data: {
-    name: string; description: string; prompt: string; model?: string; source: "user" | "project"
+    name: string; description: string; prompt: string; model?: string; source: "user" | "project" | "plugin"
   }) => {
     try {
       const result = await createMutation.mutateAsync({
@@ -325,7 +325,7 @@ export function AgentsCustomAgentsTab() {
         description: data.description,
         prompt: data.prompt,
         model: (data.model && data.model !== "inherit" ? data.model : undefined) as FileAgent["model"],
-        source: data.source,
+        source: data.source === "plugin" ? "project" : data.source,
         cwd: selectedProject?.path,
       })
       toast.success("Agent created", { description: result.name })
@@ -381,7 +381,7 @@ export function AgentsCustomAgentsTab() {
         model: data.model,
         tools: agent.tools,
         disallowedTools: agent.disallowedTools,
-        source: agent.source,
+        source: (agent.source === "plugin" ? "project" : agent.source),
         cwd: selectedProject?.path,
       })
       toast.success("Agent saved", { description: agent.name })

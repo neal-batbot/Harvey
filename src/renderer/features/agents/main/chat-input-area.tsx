@@ -61,7 +61,7 @@ import {
   clearSubChatDraft,
   saveSubChatDraftWithAttachments,
 } from "../lib/drafts"
-import { CLAUDE_MODELS } from "../lib/models"
+import { CLAUDE_MODELS, normalizeRemoteModelsPayload, type ClaudeModelOption } from "../lib/models"
 import type { DiffTextContext, SelectedTextContext } from "../lib/queue-utils"
 import {
   AgentsFileMention,
@@ -87,25 +87,68 @@ import {
 import { getResolvedHotkey } from "../../../lib/hotkeys"
 import { customHotkeysAtom } from "../../../lib/atoms"
 
-// Hook to get available models (including offline models if Ollama is available and debug enabled)
+// Hook to get available models (including remote preset models from DevKit)
 function useAvailableModels() {
   const showOfflineFeatures = useAtomValue(showOfflineModeFeaturesAtom)
   const { data: ollamaStatus } = trpc.ollama.getStatus.useQuery(undefined, {
     refetchInterval: showOfflineFeatures ? 30000 : false,
-    enabled: showOfflineFeatures, // Only query Ollama when offline mode is enabled
+    enabled: showOfflineFeatures,
   })
 
-  const baseModels = CLAUDE_MODELS
+  const [remoteModels, setRemoteModels] = useState<ClaudeModelOption[] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    const loadRemoteModels = async () => {
+      try {
+        if (window.desktopApi?.signedFetch) {
+          const apiBase = await window.desktopApi.getApiBaseUrl()
+          const result = await window.desktopApi.signedFetch(
+            `${apiBase.replace(/\/$/, "")}/api/chat/models`,
+          )
+          if (result.ok) {
+            const models = normalizeRemoteModelsPayload(result.data)
+            if (!cancelled && models.length > 0) {
+              setRemoteModels(models)
+            }
+          }
+          return
+        }
+
+        const backendUrl =
+          ((import.meta.env.VITE_HARVEY_BACKEND_URL as string | undefined)?.replace(/\/$/, "") || "")
+        const endpoint = backendUrl ? `${backendUrl}/api/chat/models` : "/api/chat/models"
+        const response = await fetch(endpoint, {
+          method: "GET",
+          credentials: "include",
+        })
+        if (!response.ok) return
+        const payload = await response.json().catch(() => null)
+        const models = normalizeRemoteModelsPayload(payload)
+        if (!cancelled && models.length > 0) {
+          setRemoteModels(models)
+        }
+      } catch (error) {
+        console.warn("[Models] Failed to load remote models, using local fallback", error)
+      }
+    }
+
+    void loadRemoteModels()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const baseModels = remoteModels && remoteModels.length > 0 ? remoteModels : CLAUDE_MODELS
 
   const isOffline = ollamaStatus ? !ollamaStatus.internet.online : false
-  const hasOllama = ollamaStatus?.ollama.available && (ollamaStatus.ollama.models?.length ?? 0) > 0
+  const hasOllama =
+    ollamaStatus?.ollama.available && (ollamaStatus.ollama.models?.length ?? 0) > 0
   const ollamaModels = ollamaStatus?.ollama.models || []
   const recommendedModel = ollamaStatus?.ollama.recommendedModel
 
-  // Only show offline models if:
-  // 1. Debug flag is enabled (showOfflineFeatures)
-  // 2. Ollama is available with models
-  // 3. User is actually offline
   if (showOfflineFeatures && hasOllama && isOffline) {
     return {
       models: baseModels,
@@ -436,7 +479,9 @@ export const ChatInputArea = memo(function ChatInputArea({
   const customClaudeConfig = useAtomValue(customClaudeConfigAtom)
   const normalizedCustomClaudeConfig =
     normalizeCustomClaudeConfig(customClaudeConfig)
-  const hasCustomClaudeConfig = Boolean(normalizedCustomClaudeConfig)
+  const hasCustomClaudeConfig =
+    Boolean(normalizedCustomClaudeConfig) &&
+    String(import.meta.env.VITE_HARVEY_CHAT_VIA_DEVKIT || '').toLowerCase() !== 'true'
 
   // Determine current Ollama model (selected or recommended)
   const currentOllamaModel = selectedOllamaModel || availableModels.recommendedModel || availableModels.ollamaModels[0]
@@ -957,7 +1002,7 @@ export const ChatInputArea = memo(function ChatInputArea({
       // Process other files - for text files, read content and add as file mention
       for (const file of otherFiles) {
         // Get file path using Electron's webUtils API (more reliable than file.path)
-        // @ts-expect-error - Electron's webUtils API
+        // @ts-ignore - Electron's webUtils API
         const filePath: string | undefined = window.webUtils?.getPathForFile?.(file) || (file as File & { path?: string }).path
 
         let mentionId: string

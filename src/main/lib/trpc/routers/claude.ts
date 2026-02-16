@@ -763,7 +763,7 @@ export const claudeRouter = router({
                 PATH: process.env.PATH?.slice(0, 200),
               },
             }),
-          } as UIMessageChunk)
+          } as unknown as UIMessageChunk)
         }
 
         ;(async () => {
@@ -849,7 +849,7 @@ export const claudeRouter = router({
                 new Error(offlineResult.error),
                 "Offline mode unavailable",
               )
-              safeEmit({ type: "finish" } as UIMessageChunk)
+              safeEmit({ type: "finish" } as unknown as UIMessageChunk)
               safeComplete()
               return
             }
@@ -885,13 +885,12 @@ export const claudeRouter = router({
               console.log(
                 `[SD] M:END sub=${subId} reason=sdk_load_error n=${chunkCount}`,
               )
-              safeEmit({ type: "finish" } as UIMessageChunk)
+              safeEmit({ type: "finish" } as unknown as UIMessageChunk)
               safeComplete()
               return
             }
 
             const transform = createTransformer({
-              emitSdkMessageUuid: historyEnabled,
               isUsingOllama,
             })
 
@@ -1219,15 +1218,15 @@ export const claudeRouter = router({
             )
             console.log(
               "[claude-auth] Using ANTHROPIC_API_KEY:",
-              !!finalEnv.ANTHROPIC_API_KEY,
+              !!(finalEnv as any).ANTHROPIC_API_KEY,
             )
             console.log(
               "[claude-auth] Using ANTHROPIC_BASE_URL:",
-              finalEnv.ANTHROPIC_BASE_URL || "(default)",
+              (finalEnv as any).ANTHROPIC_BASE_URL || "(default)",
             )
             console.log(
               "[claude-auth] Using ANTHROPIC_AUTH_TOKEN:",
-              !!finalEnv.ANTHROPIC_AUTH_TOKEN,
+              !!(finalEnv as any).ANTHROPIC_AUTH_TOKEN,
             )
             console.log(
               "[claude-auth] ============================================",
@@ -1359,12 +1358,12 @@ export const claudeRouter = router({
             if (isUsingOllama) {
               console.log("[Ollama Debug] SDK Configuration:", {
                 model: resolvedModel,
-                baseUrl: finalEnv.ANTHROPIC_BASE_URL,
+                baseUrl: (finalEnv as any).ANTHROPIC_BASE_URL,
                 cwd: input.cwd,
                 configDir: isolatedConfigDir,
-                hasAuthToken: !!finalEnv.ANTHROPIC_AUTH_TOKEN,
+                hasAuthToken: !!(finalEnv as any).ANTHROPIC_AUTH_TOKEN,
                 tokenPreview:
-                  finalEnv.ANTHROPIC_AUTH_TOKEN?.slice(0, 10) + "...",
+                  (finalEnv as any).ANTHROPIC_AUTH_TOKEN?.slice(0, 10) + "...",
               })
               console.log("[Ollama Debug] Session settings:", {
                 resumeSessionId: resumeSessionId || "none (first message)",
@@ -1655,19 +1654,19 @@ ${prompt}
                           : ""
                       if (!/\.md$/i.test(filePath)) {
                         return {
-                          behavior: "deny",
+                          behavior: "deny" as const,
                           message:
                             'Only ".md" files can be modified in plan mode.',
                         }
                       }
                     } else if (toolName == "ExitPlanMode") {
                       return {
-                        behavior: "deny",
+                        behavior: "deny" as const,
                         message: `IMPORTANT: DONT IMPLEMENT THE PLAN UNTIL THE EXPLIT COMMAND. THE PLAN WAS **ONLY** PRESENTED TO USER, FINISH CURRENT MESSAGE AS SOON AS POSSIBLE`,
                       }
                     } else if (PLAN_MODE_BLOCKED_TOOLS.has(toolName)) {
                       return {
-                        behavior: "deny",
+                        behavior: "deny" as const,
                         message: `Tool "${toolName}" blocked in plan mode.`,
                       }
                     }
@@ -1679,7 +1678,7 @@ ${prompt}
                       type: "ask-user-question",
                       toolUseId: toolUseID,
                       questions: (toolInput as any).questions,
-                    } as UIMessageChunk)
+                    } as unknown as UIMessageChunk)
 
                     // Wait for response (60s timeout)
                     const response = await new Promise<{
@@ -1694,7 +1693,7 @@ ${prompt}
                         safeEmit({
                           type: "ask-user-question-timeout",
                           toolUseId: toolUseID,
-                        } as UIMessageChunk)
+                        } as unknown as UIMessageChunk)
                         resolve({ approved: false, message: "Timed out" })
                       }, 60000)
 
@@ -1726,9 +1725,9 @@ ${prompt}
                         type: "ask-user-question-result",
                         toolUseId: toolUseID,
                         result: errorMessage,
-                      } as UIMessageChunk)
+                      } as unknown as UIMessageChunk)
                       return {
-                        behavior: "deny",
+                        behavior: "deny" as const,
                         message: errorMessage,
                       }
                     }
@@ -1745,14 +1744,14 @@ ${prompt}
                       type: "ask-user-question-result",
                       toolUseId: toolUseID,
                       result: answerResult,
-                    } as UIMessageChunk)
+                    } as unknown as UIMessageChunk)
                     return {
-                      behavior: "allow",
+                      behavior: "allow" as const,
                       updatedInput: response.updatedInput,
                     }
                   }
                   return {
-                    behavior: "allow",
+                    behavior: "allow" as const,
                     updatedInput: toolInput,
                   }
                 },
@@ -1803,7 +1802,7 @@ ${prompt}
               let firstChunkTimeout: ReturnType<typeof setTimeout> | null = null
               let stream
               try {
-                stream = claudeQuery(queryOptions)
+                stream = claudeQuery(queryOptions as any)
               } catch (queryError) {
                 console.error(
                   "[CLAUDE] ✗ Failed to create SDK query:",
@@ -1813,7 +1812,7 @@ ${prompt}
                 console.log(
                   `[SD] M:END sub=${subId} reason=query_error n=${chunkCount}`,
                 )
-                safeEmit({ type: "finish" } as UIMessageChunk)
+                safeEmit({ type: "finish" } as unknown as UIMessageChunk)
                 safeComplete()
                 return
               }
@@ -1841,8 +1840,8 @@ ${prompt}
                     subChatId: input.subChatId,
                     chatId: input.chatId,
                   },
-                } as UIMessageChunk)
-                safeEmit({ type: "finish" } as UIMessageChunk)
+                } as unknown as UIMessageChunk)
+                safeEmit({ type: "finish" } as unknown as UIMessageChunk)
                 safeComplete()
                 abortController.abort()
               }, 20_000)
@@ -2044,7 +2043,7 @@ ${prompt}
                       safeEmit({
                         type: "auth-error",
                         errorText: errorContext,
-                      } as UIMessageChunk)
+                      } as unknown as UIMessageChunk)
                     } else {
                       safeEmit({
                         type: "error",
@@ -2055,7 +2054,7 @@ ${prompt}
                           sessionId: msgAny.session_id,
                           messageId: msgAny.message?.id,
                         },
-                      } as UIMessageChunk)
+                      } as unknown as UIMessageChunk)
                     }
 
                     console.log(
@@ -2069,7 +2068,7 @@ ${prompt}
                       messageId: msgAny.message?.id,
                       fullMessage: JSON.stringify(msgAny, null, 2),
                     })
-                    safeEmit({ type: "finish" } as UIMessageChunk)
+                    safeEmit({ type: "finish" } as unknown as UIMessageChunk)
                     safeComplete()
                     return
                   }
@@ -2387,7 +2386,7 @@ ${prompt}
                       mode: input.mode,
                       stderr: stderrOutput || "(no stderr captured)",
                     },
-                  } as UIMessageChunk)
+                  } as unknown as UIMessageChunk)
                 }
 
                 // ALWAYS save accumulated parts before returning (even on abort/error)
@@ -2434,7 +2433,7 @@ ${prompt}
                 logRuntime(
                   `chat.stream_error sub=${subId} stream=${streamId.slice(-8)} category=${errorCategory} chunks=${chunkCount} last=${lastChunkType}`,
                 )
-                safeEmit({ type: "finish" } as UIMessageChunk)
+                safeEmit({ type: "finish" } as unknown as UIMessageChunk)
                 safeComplete()
                 return
               }
@@ -2462,7 +2461,7 @@ ${prompt}
               console.log(
                 `[SD] M:END sub=${subId} reason=no_response n=${chunkCount}`,
               )
-              safeEmit({ type: "finish" } as UIMessageChunk)
+              safeEmit({ type: "finish" } as unknown as UIMessageChunk)
               safeComplete()
               return
             }
@@ -2533,7 +2532,7 @@ ${prompt}
               safeEmit(pendingFinishChunk)
             } else {
               // Keep protocol invariant for consumers that wait for finish.
-              safeEmit({ type: "finish" } as UIMessageChunk)
+              safeEmit({ type: "finish" } as unknown as UIMessageChunk)
             }
             safeComplete()
           } catch (error) {
@@ -2545,7 +2544,7 @@ ${prompt}
               `chat.end sub=${subId} stream=${streamId.slice(-8)} reason=unexpected_error chunks=${chunkCount} duration_s=${duration}`,
             )
             emitError(error, "Unexpected error")
-            safeEmit({ type: "finish" } as UIMessageChunk)
+            safeEmit({ type: "finish" } as unknown as UIMessageChunk)
             safeComplete()
           } finally {
             activeSessions.delete(input.subChatId)

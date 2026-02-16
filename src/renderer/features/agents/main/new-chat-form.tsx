@@ -111,9 +111,30 @@ import {
   markDraftVisible,
   type DraftProject,
 } from "../lib/drafts"
-import { CLAUDE_MODELS } from "../lib/models"
+import { CLAUDE_MODELS, normalizeRemoteModelsPayload, type ClaudeModelOption } from "../lib/models"
 // import type { PlanType } from "@/lib/config/subscription-plans"
 type PlanType = string
+
+type RepoItem = {
+  id: string
+  name: string
+  full_name: string
+  sandbox_status?: "ready" | "not_setup" | "in_progress" | "error" | null
+  pushed_at?: string | null
+}
+
+type OpenedProject = {
+  id: string
+  name: string
+  path: string
+  createdAt: Date | null
+  updatedAt: Date | null
+  gitRemoteUrl: string | null
+  gitProvider: string | null
+  gitOwner: string | null
+  gitRepo: string | null
+  iconPath: string | null
+}
 
 // Codex icon (OpenAI style)
 const CodexIcon = (props: React.SVGProps<SVGSVGElement>) => (
@@ -122,25 +143,68 @@ const CodexIcon = (props: React.SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
-// Hook to get available models (including offline models if Ollama is available and debug enabled)
+// Hook to get available models (including remote preset models from DevKit)
 function useAvailableModels() {
   const showOfflineFeatures = useAtomValue(showOfflineModeFeaturesAtom)
   const { data: ollamaStatus } = trpc.ollama.getStatus.useQuery(undefined, {
     refetchInterval: showOfflineFeatures ? 30000 : false,
-    enabled: showOfflineFeatures, // Only query Ollama when offline mode is enabled
+    enabled: showOfflineFeatures,
   })
 
-  const baseModels = CLAUDE_MODELS
+  const [remoteModels, setRemoteModels] = useState<ClaudeModelOption[] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    const loadRemoteModels = async () => {
+      try {
+        if (isDesktopApp() && window.desktopApi?.signedFetch) {
+          const apiBase = await window.desktopApi.getApiBaseUrl()
+          const result = await window.desktopApi.signedFetch(
+            `${apiBase.replace(/\/$/, "")}/api/chat/models`,
+          )
+          if (result.ok) {
+            const models = normalizeRemoteModelsPayload(result.data)
+            if (!cancelled && models.length > 0) {
+              setRemoteModels(models)
+            }
+          }
+          return
+        }
+
+        const backendUrl =
+          ((import.meta.env.VITE_HARVEY_BACKEND_URL as string | undefined)?.replace(/\/$/, "") || "")
+        const endpoint = backendUrl ? `${backendUrl}/api/chat/models` : "/api/chat/models"
+        const response = await fetch(endpoint, {
+          method: "GET",
+          credentials: "include",
+        })
+        if (!response.ok) return
+        const payload = await response.json().catch(() => null)
+        const models = normalizeRemoteModelsPayload(payload)
+        if (!cancelled && models.length > 0) {
+          setRemoteModels(models)
+        }
+      } catch (error) {
+        console.warn("[Models] Failed to load remote models, using local fallback", error)
+      }
+    }
+
+    void loadRemoteModels()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const baseModels = remoteModels && remoteModels.length > 0 ? remoteModels : CLAUDE_MODELS
 
   const isOffline = ollamaStatus ? !ollamaStatus.internet.online : false
-  const hasOllama = ollamaStatus?.ollama.available && (ollamaStatus.ollama.models?.length ?? 0) > 0
+  const hasOllama =
+    ollamaStatus?.ollama.available && (ollamaStatus.ollama.models?.length ?? 0) > 0
   const ollamaModels = ollamaStatus?.ollama.models || []
   const recommendedModel = ollamaStatus?.ollama.recommendedModel
 
-  // Only show offline models if:
-  // 1. Debug flag is enabled (showOfflineFeatures)
-  // 2. Ollama is available with models
-  // 3. User is actually offline
   if (showOfflineFeatures && hasOllama && isOffline) {
     return {
       models: baseModels,
@@ -244,7 +308,9 @@ export function NewChatForm({
   const customClaudeConfig = useAtomValue(customClaudeConfigAtom)
   const normalizedCustomClaudeConfig =
     normalizeCustomClaudeConfig(customClaudeConfig)
-  const hasCustomClaudeConfig = Boolean(normalizedCustomClaudeConfig)
+  const hasCustomClaudeConfig =
+    Boolean(normalizedCustomClaudeConfig) &&
+    String(import.meta.env.VITE_HARVEY_CHAT_VIA_DEVKIT || '').toLowerCase() !== 'true'
   const setSettingsDialogOpen = useSetAtom(agentsSettingsDialogOpenAtom)
   const setSettingsActiveTab = useSetAtom(agentsSettingsDialogActiveTabAtom)
   const setJustCreatedIds = useSetAtom(justCreatedIdsAtom)
@@ -595,10 +661,8 @@ export function NewChatForm({
 
   // Fetch repos from team
   // Desktop: no remote repos, we use local projects
-  const reposData = { repositories: [] }
-  const isLoadingRepos = false
-
-  // Memoize repos arrays to prevent useEffect from running on every keystroke
+  const reposData: { repositories: RepoItem[] } = { repositories: [] }
+    // Memoize repos arrays to prevent useEffect from running on every keystroke
   // Apply debug mode simulations
   const repos = useMemo(() => {
     if (debugMode.enabled && debugMode.simulateNoRepos) {
@@ -634,7 +698,7 @@ export function NewChatForm({
           id: lastSelectedRepo.id,
           name: lastSelectedRepo.name,
           full_name: lastSelectedRepo.full_name,
-          sandbox_status: lastSelectedRepo.sandbox_status || "not_setup",
+          sandbox_status: (lastSelectedRepo.sandbox_status || "not_setup") as "ready" | "not_setup" | "in_progress" | "error",
         } as (typeof repos)[0])
         return
       }
@@ -664,7 +728,7 @@ export function NewChatForm({
         id: firstRepo.id,
         name: firstRepo.name,
         full_name: firstRepo.full_name,
-        sandbox_status: firstRepo.sandbox_status,
+        sandbox_status: firstRepo.sandbox_status ?? undefined,
       })
     }
 
@@ -931,7 +995,7 @@ export function NewChatForm({
       if (data.subChats?.[0]?.id) {
         ids.push(data.subChats[0].id)
       }
-      setJustCreatedIds((prev) => new Set([...prev, ...ids]))
+      setJustCreatedIds((prev: Set<string>) => new Set([...prev, ...ids]))
     },
     onError: (error) => {
       toast.error(error.message)
@@ -939,16 +1003,7 @@ export function NewChatForm({
   })
 
   // Open folder mutation for selecting a project
-  const applySelectedProject = (project: {
-    id: string
-    name: string
-    path: string
-    gitRemoteUrl: string | null
-    gitProvider: string | null
-    gitOwner: string | null
-    gitRepo: string | null
-    updatedAt: Date
-  }) => {
+  const applySelectedProject = (project: OpenedProject) => {
     // Optimistically update the projects list cache to prevent "Select repo" flash
     // This ensures validatedProject can find the new project immediately
     utils.projects.list.setData(undefined, (oldData) => {
@@ -1048,12 +1103,6 @@ export function NewChatForm({
     const hasImages = images.filter((img) => !img.isLoading && img.url).length > 0
     const hasFiles = files.filter((f) => !f.isLoading).length > 0
     const hasPastedTexts = pastedTexts.length > 0
-
-    if (isWebMode && !hasCustomClaudeConfig) {
-      toast.error("Web 模式需要先配置自定义模型后才能发送消息。")
-      setSettingsDialogOpen(true)
-      return
-    }
 
     if ((!hasText && !hasImages && !hasFiles && !hasPastedTexts) || !selectedProject) {
       return

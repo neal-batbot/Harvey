@@ -743,7 +743,6 @@ export function AgentsSubChatsSidebar({
     }
     state.setActiveSubChat(subChat.id)
 
-    setIsHistoryOpen(false)
   }, [])
 
   // Sort sub-chats by most recent first for history

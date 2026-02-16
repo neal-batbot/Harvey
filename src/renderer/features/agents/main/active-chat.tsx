@@ -1124,12 +1124,14 @@ const DiffSidebarContent = memo(function DiffSidebarContent({
     resetActiveTabRef,
   } = useDiffState()
 
+  const parsedFileDiffsSafe = (parsedFileDiffs as ParsedDiffFile[] | null | undefined) ?? null
+
   // Compute initial selected file synchronously for first render
   // This prevents AgentDiffView from rendering all files before filter kicks in
   const initialSelectedFile = useMemo(() => {
     if (selectedFilePath) return selectedFilePath
-    if (parsedFileDiffs && parsedFileDiffs.length > 0) {
-      const firstFile = parsedFileDiffs[0]
+    if (parsedFileDiffsSafe && parsedFileDiffsSafe.length > 0) {
+      const firstFile = parsedFileDiffsSafe[0]
       const filePath = firstFile.newPath !== '/dev/null' ? firstFile.newPath : firstFile.oldPath
       if (filePath && filePath !== '/dev/null') {
         return filePath
@@ -1250,7 +1252,7 @@ const DiffSidebarContent = memo(function DiffSidebarContent({
   // Only use commit data when in History tab, otherwise always use regular diff
   const shouldUseCommitDiff = activeTab === "history" && selectedCommit
   const effectiveDiff = shouldUseCommitDiff && commitFileDiff ? commitFileDiff : diffContent
-  const effectiveParsedFiles = shouldUseCommitDiff ? null : parsedFileDiffs
+  const effectiveParsedFiles = (shouldUseCommitDiff ? null : parsedFileDiffsSafe) as ParsedDiffFile[] | null
   const effectivePrefetchedContents = shouldUseCommitDiff ? {} : prefetchedFileContents
 
   if (isNarrow) {
@@ -1354,17 +1356,17 @@ const DiffSidebarContent = memo(function DiffSidebarContent({
             activeTab === "history" && selectedCommit ? "z-0 invisible" : "z-10"
           )}>
             <AgentDiffView
-              ref={diffViewRef}
+              ref={diffViewRef as any}
               chatId={chatId}
-              sandboxId={sandboxId}
+              sandboxId={(sandboxId || "") as any}
               worktreePath={worktreePath || undefined}
-              repository={repository}
+              repository={repository as any}
               onStatsChange={setDiffStats}
               initialDiff={effectiveDiff}
-              initialParsedFiles={effectiveParsedFiles}
+              initialParsedFiles={effectiveParsedFiles as any}
               prefetchedFileContents={effectivePrefetchedContents}
               showFooter={false}
-              onCollapsedStateChange={setDiffCollapseState}
+              onCollapsedStateChange={setDiffCollapseState as any}
               onSelectNextFile={handleSelectNextFile}
               onViewedCountChange={handleViewedCountChange}
               initialSelectedFile={initialSelectedFile}
@@ -1482,17 +1484,17 @@ const DiffSidebarContent = memo(function DiffSidebarContent({
           activeTab === "history" && selectedCommit ? "z-0 invisible" : "z-10"
         )}>
           <AgentDiffView
-            ref={diffViewRef}
+            ref={diffViewRef as any}
             chatId={chatId}
-            sandboxId={sandboxId}
+            sandboxId={(sandboxId || "") as any}
             worktreePath={worktreePath || undefined}
-            repository={repository}
+            repository={repository as any}
             onStatsChange={setDiffStats}
             initialDiff={effectiveDiff}
-            initialParsedFiles={effectiveParsedFiles}
+            initialParsedFiles={effectiveParsedFiles as any}
             prefetchedFileContents={effectivePrefetchedContents}
             showFooter={true}
-            onCollapsedStateChange={setDiffCollapseState}
+            onCollapsedStateChange={setDiffCollapseState as any}
             onSelectNextFile={handleSelectNextFile}
             onViewedCountChange={handleViewedCountChange}
             initialSelectedFile={initialSelectedFile}
@@ -1802,7 +1804,7 @@ const DiffSidebarRenderer = memo(function DiffSidebarRenderer({
           onMarkAllViewed={handleMarkAllViewed}
           onMarkAllUnviewed={handleMarkAllUnviewed}
           isDesktop={isDesktop}
-          isFullscreen={isFullscreen}
+          isFullscreen={Boolean(isFullscreen)}
           displayMode={diffDisplayMode}
           onDisplayModeChange={setDiffDisplayMode}
         />
@@ -1824,16 +1826,16 @@ const DiffSidebarRenderer = memo(function DiffSidebarRenderer({
       <DiffSidebarContent
         worktreePath={worktreePath}
         chatId={chatId}
-        sandboxId={sandboxId}
-        repository={repository}
+        sandboxId={(sandboxId || "") as any}
+        repository={repository as any}
         diffStats={diffStats}
         setDiffStats={setDiffStats}
         diffContent={diffContent}
         parsedFileDiffs={parsedFileDiffs}
         prefetchedFileContents={prefetchedFileContents}
-        setDiffCollapseState={setDiffCollapseState}
+        setDiffCollapseState={setDiffCollapseState as any}
         diffViewRef={diffViewRef}
-        agentChat={agentChat}
+        agentChat={agentChat as any}
         sidebarWidth={effectiveWidth}
         onCommitWithAI={handleCommitToPr}
         isCommittingWithAI={isCommittingToPr}
@@ -3868,7 +3870,7 @@ const ChatViewInner = memo(function ChatViewInner({
           type: "data-file" as const,
           data: {
             url: f.url,
-            mediaType: f.mediaType,
+            mediaType: (f as any).mediaType,
             filename: f.filename,
             size: f.size,
           },
@@ -4019,7 +4021,7 @@ const ChatViewInner = memo(function ChatViewInner({
           type: "data-file" as const,
           data: {
             url: f.url,
-            mediaType: f.mediaType,
+            mediaType: (f as any).mediaType,
             filename: f.filename,
             size: f.size,
           },
@@ -4474,8 +4476,8 @@ const ChatViewInner = memo(function ChatViewInner({
         subChatId={subChatId}
         parentChatId={parentChatId}
         teamId={teamId}
-        repository={repository}
-        sandboxId={sandboxId}
+        repository={repository as any}
+        sandboxId={(sandboxId || "") as any}
         projectPath={projectPath}
         changedFiles={changedFilesForSubChat}
         isMobile={isMobile}
@@ -5482,7 +5484,7 @@ export function ChatView({
         let rawDiff: string | null = null
         const response = await fetch(`/api/agents/sandbox/${sandboxId}/diff`)
         if (!response.ok) {
-          setDiffStats((prev) => ({ ...prev, isLoading: false }))
+          setDiffStats((prev: any) => ({ ...prev, isLoading: false }))
           return
         }
         const data = await response.json()
@@ -5530,7 +5532,7 @@ export function ChatView({
       }
     } catch (error) {
       console.error("[fetchDiffStats] Error:", error)
-      setDiffStats((prev) => ({ ...prev, isLoading: false }))
+      setDiffStats((prev: any) => ({ ...prev, isLoading: false }))
     } finally {
       console.log("[fetchDiffStats] Done")
       isFetchingDiffRef.current = false
@@ -5888,10 +5890,10 @@ Make sure to preserve all functionality from both branches when resolving confli
     // Get sub-chats from DB (like Canvas - no isPersistedInDb flag)
     // Build a map of existing local sub-chats to preserve their created_at if DB doesn't have it
     const existingSubChatsMap = new Map(
-      freshState.allSubChats.map((sc) => [sc.id, sc]),
+      freshState.allSubChats.map((sc: any) => [sc.id, sc]),
     )
 
-    const dbSubChats: SubChatMeta[] = agentSubChats.map((sc) => {
+    const dbSubChats: SubChatMeta[] = agentSubChats.map((sc: any) => {
       const existingLocal = existingSubChatsMap.get(sc.id)
       const createdAt =
         typeof sc.created_at === "string"
@@ -5914,7 +5916,7 @@ Make sure to preserve all functionality from both branches when resolving confli
           "agent",
       }
     })
-    const dbSubChatIds = new Set(dbSubChats.map((sc) => sc.id))
+    const dbSubChatIds = new Set(dbSubChats.map((sc: any) => sc.id))
 
     // Start with DB sub-chats
     const allSubChats: SubChatMeta[] = [...dbSubChats]
@@ -6022,7 +6024,7 @@ Make sure to preserve all functionality from both branches when resolving confli
       const projectPath = (agentChat as any)?.project?.path as string | undefined
       const chatSandboxId = (agentChat as any)?.sandboxId || (agentChat as any)?.sandbox_id
       const chatSandboxUrl = chatSandboxId ? `https://3003-${chatSandboxId}.e2b.app` : null
-      const isRemoteChat = !!(agentChat as any)?.isRemote || !!chatSandboxId
+      const isRemoteChat = !!(agentChat as any)?.isRemote as any || !!chatSandboxId
 
       // #region agent log
       fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'active-chat.tsx:getOrCreateChat',message:'transport selection',data:{subChatId:subChatId.slice(-8),isRemoteChat,chatSandboxId,hasWorktree:!!worktreePath},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H4'})}).catch(()=>{});
@@ -6040,7 +6042,7 @@ Make sure to preserve all functionality from both branches when resolving confli
       if (isRemoteChat && chatSandboxUrl) {
         // Remote sandbox chat: use HTTP SSE transport
         const subChatName = subChat?.name || "Chat"
-        const modelString = MODEL_ID_MAP[selectedModelId] || MODEL_ID_MAP["opus"]
+        const modelString = MODEL_ID_MAP[selectedModelId] || selectedModelId || MODEL_ID_MAP["opus"]
         console.log("[getOrCreateChat] Using RemoteChatTransport", { sandboxUrl: chatSandboxUrl, model: modelString })
         transport = new RemoteChatTransport({
           chatId,
@@ -6166,7 +6168,7 @@ Make sure to preserve all functionality from both branches when resolving confli
     const newSubChatMode = defaultAgentMode
 
     // Check if this is a remote sandbox chat
-    const isRemoteChat = !!(agentChat as any)?.isRemote
+    const isRemoteChat = !!(agentChat as any)?.isRemote as any
 
     let newId: string
 
@@ -6187,7 +6189,7 @@ Make sure to preserve all functionality from both branches when resolving confli
       // Optimistic update: add new sub-chat to React Query cache immediately
       // This is CRITICAL for workspace isolation - without this, the new sub-chat
       // won't be in validSubChatIds and will be filtered out by tabsToRender
-      utils.agents.getAgentChat.setData({ chatId }, (old) => {
+      utils.agents.getAgentChat.setData({ chatId }, (old: any) => {
         if (!old) return old
         return {
           ...old,
@@ -6229,7 +6231,7 @@ Make sure to preserve all functionality from both branches when resolving confli
     const projectPath = (agentChat as any)?.project?.path as string | undefined
     const newSubChatSandboxId = (agentChat as any)?.sandboxId || (agentChat as any)?.sandbox_id
     const newSubChatSandboxUrl = newSubChatSandboxId ? `https://3003-${newSubChatSandboxId}.e2b.app` : null
-    const isNewSubChatRemote = !!(agentChat as any)?.isRemote || !!newSubChatSandboxId
+    const isNewSubChatRemote = !!(agentChat as any)?.isRemote as any || !!newSubChatSandboxId
 
     console.log("[createNewSubChat] Transport selection", {
       newId: newId.slice(-8),
@@ -6242,7 +6244,7 @@ Make sure to preserve all functionality from both branches when resolving confli
 
     if (isNewSubChatRemote && newSubChatSandboxUrl) {
       // Remote sandbox chat: use HTTP SSE transport
-      const modelString = MODEL_ID_MAP[selectedModelId] || MODEL_ID_MAP["opus"]
+      const modelString = MODEL_ID_MAP[selectedModelId] || selectedModelId || MODEL_ID_MAP["opus"]
       console.log("[createNewSubChat] Using RemoteChatTransport", { model: modelString })
       newSubChatTransport = new RemoteChatTransport({
         chatId,
@@ -6350,7 +6352,7 @@ Make sure to preserve all functionality from both branches when resolving confli
     selectedChatId,
     setUnseenChanges,
     notifyAgentComplete,
-    agentChat?.isRemote,
+    (agentChat as any)?.isRemote,
     agentChat?.name,
   ])
 
@@ -6638,10 +6640,10 @@ Make sure to preserve all functionality from both branches when resolving confli
             .getState()
             .updateSubChatName(subChatIdToUpdate, name)
           // Also update query cache so init effect doesn't overwrite
-          utils.agents.getAgentChat.setData({ chatId }, (old) => {
+          utils.agents.getAgentChat.setData({ chatId }, (old: any) => {
             if (!old) return old
             const existsInCache = old.subChats.some(
-              (sc) => sc.id === subChatIdToUpdate,
+              (sc: any) => sc.id === subChatIdToUpdate,
             )
             if (!existsInCache) {
               // Sub-chat not in cache yet (DB save still in flight) - add it
@@ -6664,7 +6666,7 @@ Make sure to preserve all functionality from both branches when resolving confli
             }
             return {
               ...old,
-              subChats: old.subChats.map((sc) =>
+              subChats: old.subChats.map((sc: any) =>
                 sc.id === subChatIdToUpdate ? { ...sc, name } : sc,
               ),
             }
@@ -6675,9 +6677,9 @@ Make sure to preserve all functionality from both branches when resolving confli
           // On desktop, selectedTeamId is always null, so we update unconditionally
           utils.agents.getAgentChats.setData(
             { teamId: selectedTeamId },
-            (old) => {
+            (old: any) => {
               if (!old) return old
-              return old.map((c) =>
+              return old.map((c: any) =>
                 c.id === chatIdToUpdate ? { ...c, name } : c,
               )
             },
@@ -6685,7 +6687,7 @@ Make sure to preserve all functionality from both branches when resolving confli
           // Optimistic update for header (single chat query)
           utils.agents.getAgentChat.setData(
             { chatId: chatIdToUpdate },
-            (old) => {
+            (old: any) => {
               if (!old) return old
               return { ...old, name }
             },
@@ -6954,7 +6956,7 @@ Make sure to preserve all functionality from both branches when resolving confli
                 <div className="flex items-center justify-center h-full">
                   <IconSpinner className="h-6 w-6 animate-spin" />
                 </div>
-              ) : splitPaneIds.length >= 2 && splitPaneIds.includes(activeSubChatId) ? (
+              ) : splitPaneIds.length >= 2 && !!activeSubChatId && splitPaneIds.includes(activeSubChatId) ? (
                 // SPLIT VIEW: active tab is part of the split group — show N panes
                 <SplitViewContainer
                   panes={splitPaneIds.map(paneId => {
@@ -6971,7 +6973,7 @@ Make sure to preserve all functionality from both branches when resolving confli
                           onAutoRename={handleAutoRename}
                           onCreateNewSubChat={handleCreateNewSubChat}
                           teamId={selectedTeamId || undefined}
-                          repository={repository}
+                          repository={repository as any}
                           streamId={agentChatStore.getStreamId(paneId)}
                           isMobile={isMobileFullscreen}
                           isSubChatsSidebarOpen={subChatsSidebarMode === "sidebar"}
@@ -7015,7 +7017,7 @@ Make sure to preserve all functionality from both branches when resolving confli
                                 onAutoRename={handleAutoRename}
                                 onCreateNewSubChat={handleCreateNewSubChat}
                                 teamId={selectedTeamId || undefined}
-                                repository={repository}
+                                repository={repository as any}
                                 streamId={agentChatStore.getStreamId(subChatId)}
                                 isMobile={isMobileFullscreen}
                                 isSubChatsSidebarOpen={subChatsSidebarMode === "sidebar"}
@@ -7070,7 +7072,7 @@ Make sure to preserve all functionality from both branches when resolving confli
                       onAutoRename={handleAutoRename}
                       onCreateNewSubChat={handleCreateNewSubChat}
                       teamId={selectedTeamId || undefined}
-                      repository={repository}
+                      repository={repository as any}
                       streamId={agentChatStore.getStreamId(subChatId)}
                       isMobile={isMobileFullscreen}
                       isSubChatsSidebarOpen={subChatsSidebarMode === "sidebar"}
@@ -7209,16 +7211,16 @@ Make sure to preserve all functionality from both branches when resolving confli
             <DiffSidebarRenderer
               worktreePath={worktreePath}
               chatId={chatId}
-              sandboxId={sandboxId}
-              repository={repository}
+              sandboxId={(sandboxId || "") as any}
+              repository={repository as any}
               diffStats={diffStats}
               diffContent={diffContent}
               parsedFileDiffs={parsedFileDiffs}
               prefetchedFileContents={prefetchedFileContents}
-              setDiffCollapseState={setDiffCollapseState}
+              setDiffCollapseState={setDiffCollapseState as any}
               diffViewRef={diffViewRef}
               diffSidebarRef={diffSidebarRef}
-              agentChat={agentChat}
+              agentChat={agentChat as any}
               branchData={branchData}
               gitStatus={gitStatus}
               isGitStatusLoading={isGitStatusLoading}
@@ -7244,7 +7246,7 @@ Make sure to preserve all functionality from both branches when resolving confli
               handleMarkAllViewed={handleMarkAllViewed}
               handleMarkAllUnviewed={handleMarkAllUnviewed}
               isDesktop={isDesktop}
-              isFullscreen={isFullscreen}
+              isFullscreen={Boolean(isFullscreen)}
               setDiffDisplayMode={setDiffDisplayMode}
               handleCommitToPr={handleCommitToPr}
               isCommittingToPr={isCommittingToPr}
@@ -7313,9 +7315,9 @@ Make sure to preserve all functionality from both branches when resolving confli
             ) : (
               <AgentPreview
                 chatId={chatId}
-                sandboxId={sandboxId}
+                sandboxId={(sandboxId || "") as any}
                 port={previewPort}
-                repository={repository}
+                repository={repository as any}
                 hideHeader={false}
                 onClose={() => setIsPreviewSidebarOpen(false)}
               />

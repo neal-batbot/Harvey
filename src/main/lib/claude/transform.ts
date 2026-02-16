@@ -88,7 +88,6 @@ export function createTransformer(options?: { isUsingOllama?: boolean }) {
         toolCallId: currentToolCallId,
         toolName: currentToolName || "unknown",
         input: parsedInput,
-        providerMetadata: { custom: { startedAt: Date.now() } },
       }
       currentToolCallId = null
       currentToolName = null
@@ -171,7 +170,7 @@ export function createTransformer(options?: { isUsingOllama?: boolean }) {
         yield {
           type: "tool-input-start",
           toolCallId: currentToolCallId,
-          toolName: currentToolName,
+          toolName: currentToolName || "unknown",
         }
       }
 
@@ -320,8 +319,7 @@ export function createTransformer(options?: { isUsingOllama?: boolean }) {
             toolCallId: compositeId,
             toolName: block.name,
             input: block.input,
-            providerMetadata: { custom: { startedAt: Date.now() } },
-          }
+              }
         }
       }
     }

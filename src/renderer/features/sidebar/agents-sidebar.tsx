@@ -45,7 +45,7 @@ import { useQuery } from "@tanstack/react-query"
 import { remoteTrpc } from "../../lib/remote-trpc"
 // import { useRouter } from "next/navigation" // Desktop doesn't use next/navigation
 // import { useCombinedAuth } from "@/lib/hooks/use-combined-auth"
-const useCombinedAuth = () => ({ userId: null })
+const useCombinedAuth = () => ({ userId: null, isLoaded: true })
 // import { AuthDialog } from "@/components/auth/auth-dialog"
 const AuthDialog = () => null
 // Desktop: archive is handled inline, not via hook
@@ -3092,11 +3092,11 @@ export function AgentsSidebar({
         onSignOut={onSignOut}
         onToggleSidebar={onToggleSidebar}
         setSettingsDialogOpen={setSettingsDialogOpen}
-        setSettingsActiveTab={setSettingsActiveTab}
+        setSettingsActiveTab={(tab) => setSettingsActiveTab(tab as any)}
         setShowAuthDialog={setShowAuthDialog}
         handleSidebarMouseEnter={handleSidebarMouseEnter}
-        handleSidebarMouseLeave={handleSidebarMouseLeave}
-        closeButtonRef={closeButtonRef}
+        handleSidebarMouseLeave={() => handleSidebarMouseLeave({} as any)}
+        closeButtonRef={closeButtonRef as any}
       />
 
       {/* Search and New Workspace */}
@@ -3470,7 +3470,7 @@ export function AgentsSidebar({
         )}
 
       {/* Auth Dialog */}
-      <AuthDialog open={showAuthDialog} onOpenChange={setShowAuthDialog} />
+      <AuthDialog />
 
       {/* Rename Dialog */}
       <AgentsRenameSubChatDialog

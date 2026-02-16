@@ -6,6 +6,7 @@ import { trpc } from "../../../lib/trpc"
 import { toast } from "sonner"
 import { Copy, FolderOpen, RefreshCw, Terminal, Check, Scan, WifiOff, FileJson } from "lucide-react"
 import { showMessageJsonAtom } from "../../../features/agents/atoms"
+import { normalizeRemoteModelsPayload } from "../../../features/agents/lib/models"
 
 // Hook to detect narrow screen
 function useIsNarrowScreen(): boolean {
@@ -62,6 +63,17 @@ export function AgentsDebugTab() {
   const [copiedInfo, setCopiedInfo] = useState(false)
   const [reactScanEnabled, setReactScanEnabled] = useState(false)
   const [reactScanLoading, setReactScanLoading] = useState(false)
+  const [gatewayCheckRunning, setGatewayCheckRunning] = useState(false)
+  const [gatewayCheckStatus, setGatewayCheckStatus] = useState<{
+    status: "idle" | "success" | "error"
+    message: string
+    checkedAt?: string
+    latencyMs?: number
+    modelId?: string
+  }>({
+    status: "idle",
+    message: "Not run yet",
+  })
   const [showMessageJson, setShowMessageJson] = useAtom(showMessageJsonAtom)
   const isNarrowScreen = useIsNarrowScreen()
 
@@ -143,6 +155,240 @@ export function AgentsDebugTab() {
 
   const handleOpenDevTools = () => {
     window.desktopApi?.toggleDevTools()
+  }
+
+  const resolveApiBase = async (): Promise<string> => {
+    if (window.desktopApi?.getApiBaseUrl) {
+      const apiBase = await window.desktopApi.getApiBaseUrl()
+      return apiBase.replace(/\/$/, "")
+    }
+    return (
+      (import.meta.env.VITE_HARVEY_BACKEND_URL as string | undefined)?.replace(
+        /\/$/,
+        "",
+      ) || ""
+    )
+  }
+
+  const inferProvider = (modelId: string): string => {
+    if (modelId.startsWith("dify/")) return "dify"
+    if (modelId.includes("claude")) return "anthropic"
+    if (modelId.startsWith("glm")) return "zhipu"
+    if (
+      modelId.startsWith("gpt-") ||
+      modelId.startsWith("o1") ||
+      modelId.startsWith("o3")
+    ) {
+      return "openai"
+    }
+    return "openrouter"
+  }
+
+  const runGatewaySelfCheck = async () => {
+    if (gatewayCheckRunning) return
+
+    setGatewayCheckRunning(true)
+    setGatewayCheckStatus({
+      status: "idle",
+      message: "Running gateway self-check...",
+    })
+
+    const startedAt = Date.now()
+    const startedPerf = performance.now()
+
+    try {
+      const apiBase = await resolveApiBase()
+      if (!apiBase) {
+        throw new Error("API base URL is not configured")
+      }
+
+      const modelsEndpoint = `${apiBase}/api/chat/models`
+      let modelsPayload: unknown = null
+
+      if (window.desktopApi?.signedFetch) {
+        const result = await window.desktopApi.signedFetch(modelsEndpoint)
+        if (!result.ok) {
+          throw new Error(result.error || `Models request failed: ${result.status}`)
+        }
+        modelsPayload = result.data
+      } else {
+        const response = await fetch(modelsEndpoint, {
+          method: "GET",
+          credentials: "include",
+        })
+        if (!response.ok) {
+          throw new Error(`Models request failed: ${response.status}`)
+        }
+        modelsPayload = await response.json().catch(() => null)
+      }
+
+      const models = normalizeRemoteModelsPayload(modelsPayload)
+      if (models.length === 0) {
+        throw new Error("No models returned from /api/chat/models")
+      }
+      const selectedModel = models[0].id
+
+      const chatEndpoint = `${apiBase}/api/chat/harvey`
+      const payload = {
+        model: selectedModel,
+        provider: inferProvider(selectedModel),
+        reasoning: false,
+        messages: [
+          {
+            id: `probe-${Date.now()}`,
+            role: "user",
+            parts: [{ type: "text", text: "health-check ping" }],
+          },
+        ],
+      }
+
+      if (window.desktopApi?.streamFetch) {
+        const streamId = `gateway-check-${Date.now()}`
+        const streamStart = await window.desktopApi.streamFetch(streamId, chatEndpoint, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        })
+        if (!streamStart.ok) {
+          throw new Error(streamStart.error || `Chat stream failed: ${streamStart.status}`)
+        }
+
+        const decoder = new TextDecoder()
+        let buffer = ""
+        let settled = false
+
+        await new Promise<void>((resolve, reject) => {
+          const cleanupChunk = window.desktopApi.onStreamChunk(streamId, (chunk) => {
+            if (settled) return
+            buffer += decoder.decode(chunk, { stream: true })
+            const lines = buffer.split("\n")
+            buffer = lines.pop() || ""
+            for (const line of lines) {
+              if (!line.startsWith("data: ")) continue
+              const data = line.slice(6).trim()
+              if (!data || data === "[DONE]") {
+                settled = true
+                cleanup()
+                resolve()
+                return
+              }
+              try {
+                const parsed = JSON.parse(data) as { type?: string; message?: string }
+                if (parsed?.type === "error") {
+                  settled = true
+                  cleanup()
+                  reject(new Error(parsed.message || "Gateway stream returned error"))
+                  return
+                }
+                if (parsed?.type === "done") {
+                  settled = true
+                  cleanup()
+                  resolve()
+                  return
+                }
+              } catch {
+                // Ignore malformed frame in probe mode.
+              }
+            }
+          })
+
+          const cleanupDone = window.desktopApi.onStreamDone(streamId, () => {
+            if (settled) return
+            settled = true
+            cleanup()
+            resolve()
+          })
+
+          const cleanupError = window.desktopApi.onStreamError(streamId, (message) => {
+            if (settled) return
+            settled = true
+            cleanup()
+            reject(new Error(message))
+          })
+
+          const timeout = setTimeout(() => {
+            if (settled) return
+            settled = true
+            cleanup()
+            reject(new Error("Gateway stream timeout (30s)"))
+          }, 30_000)
+
+          const cleanup = () => {
+            clearTimeout(timeout)
+            cleanupChunk?.()
+            cleanupDone?.()
+            cleanupError?.()
+          }
+        })
+      } else {
+        const response = await fetch(chatEndpoint, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        })
+        if (!response.ok || !response.body) {
+          const text = await response.text().catch(() => "")
+          throw new Error(text || `Chat request failed: ${response.status}`)
+        }
+
+        const reader = response.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ""
+        let finished = false
+        while (!finished) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split("\n")
+          buffer = lines.pop() || ""
+          for (const line of lines) {
+            if (!line.startsWith("data: ")) continue
+            const data = line.slice(6).trim()
+            if (!data || data === "[DONE]") {
+              finished = true
+              break
+            }
+            try {
+              const parsed = JSON.parse(data) as { type?: string; message?: string }
+              if (parsed?.type === "error") {
+                throw new Error(parsed.message || "Gateway stream returned error")
+              }
+              if (parsed?.type === "done") {
+                finished = true
+                break
+              }
+            } catch (error) {
+              if (error instanceof Error && error.message) {
+                throw error
+              }
+            }
+          }
+        }
+      }
+
+      const latencyMs = Math.round(performance.now() - startedPerf)
+      setGatewayCheckStatus({
+        status: "success",
+        message:
+          "Models + chat gateway probe succeeded. If credit deduction is enabled, this request should be billable.",
+        checkedAt: new Date(startedAt).toLocaleString(),
+        latencyMs,
+        modelId: selectedModel,
+      })
+      toast.success("Gateway self-check passed")
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown gateway check error"
+      setGatewayCheckStatus({
+        status: "error",
+        message,
+        checkedAt: new Date(startedAt).toLocaleString(),
+      })
+      toast.error("Gateway self-check failed", { description: message })
+    } finally {
+      setGatewayCheckRunning(false)
+    }
   }
 
   const handleReactScanToggle = async (enabled: boolean) => {
@@ -239,6 +485,58 @@ export function AgentsDebugTab() {
                 )}
               </Button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Gateway Self Check */}
+      <div className="space-y-3">
+        <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
+          Gateway Self Check
+        </h4>
+        <div className="rounded-lg border bg-muted/30 divide-y">
+          <InfoRow
+            label="Status"
+            value={gatewayCheckRunning ? "Running..." : gatewayCheckStatus.message}
+            status={
+              gatewayCheckRunning
+                ? "warning"
+                : gatewayCheckStatus.status === "success"
+                  ? "success"
+                  : gatewayCheckStatus.status === "error"
+                    ? "error"
+                    : undefined
+            }
+          />
+          <InfoRow
+            label="Model"
+            value={gatewayCheckStatus.modelId}
+            isLoading={gatewayCheckRunning}
+          />
+          <InfoRow
+            label="Latency"
+            value={
+              gatewayCheckStatus.latencyMs
+                ? `${gatewayCheckStatus.latencyMs} ms`
+                : undefined
+            }
+            isLoading={gatewayCheckRunning}
+          />
+          <InfoRow
+            label="Last Checked"
+            value={gatewayCheckStatus.checkedAt}
+            isLoading={gatewayCheckRunning}
+          />
+          <div className="p-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={runGatewaySelfCheck}
+              disabled={gatewayCheckRunning}
+            >
+              <RefreshCw className="h-4 w-4 mr-2" />
+              {gatewayCheckRunning ? "Checking..." : "Run Gateway Check"}
+            </Button>
           </div>
         </div>
       </div>

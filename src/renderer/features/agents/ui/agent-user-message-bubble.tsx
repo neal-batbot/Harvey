@@ -193,12 +193,24 @@ export const AgentUserMessageBubble = memo(function AgentUserMessageBubble({
             <div className="flex flex-wrap items-center gap-1.5">
               {(() => {
                 // Build allImages array for gallery navigation
-                const resolveImgUrl = (img: any) =>
-                  img.data?.base64Data && img.data?.mediaType
-                    ? `data:${img.data.mediaType};base64,${img.data.base64Data}`
-                    : img.data?.url || ""
+                const resolveImgUrl = (img: any) => {
+                  const data = (img.data || {}) as {
+                    base64Data?: string
+                    mediaType?: string
+                    url?: string
+                  }
+                  return data.base64Data && data.mediaType
+                    ? `data:${data.mediaType};base64,${data.base64Data}`
+                    : data.url || ""
+                }
                 const allImages = imageParts
-                  .filter((img) => img.data?.url || img.data?.base64Data)
+                  .filter((img) => {
+                    const data = (img.data || {}) as {
+                      base64Data?: string
+                      url?: string
+                    }
+                    return Boolean(data.url || data.base64Data)
+                  })
                   .map((img, idx) => ({
                     id: `${messageId}-img-${idx}`,
                     filename: img.data?.filename || "image",
