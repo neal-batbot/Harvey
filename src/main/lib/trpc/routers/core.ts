@@ -1,5 +1,20 @@
-import { BrowserWindow } from "electron"
-import { createAppRouter } from "./index"
+import type { BrowserWindow } from "electron"
+import { createRequire } from "node:module"
+import { router } from "../index"
+import { chatsRouter } from "./chats"
+import { projectsRouter } from "./projects"
+import { harveyRouter } from "./harvey"
+
+const requireMainModule = createRequire(import.meta.url)
+
+function getClaudeRouterSafe(): unknown | null {
+  try {
+    const module = requireMainModule("./claude") as { claudeRouter?: unknown }
+    return module.claudeRouter ?? null
+  } catch {
+    return null
+  }
+}
 
 /**
  * Core router for Harvey API paths.
@@ -8,9 +23,13 @@ import { createAppRouter } from "./index"
  * without being blocked by unrelated full-app router debt.
  */
 export function createCoreAppRouter(_getWindow: () => BrowserWindow | null) {
-  // Runtime compatibility first: core API shares the full router surface
-  // so renderer HTTP mode (5173/8787) doesn't miss procedures.
-  return createAppRouter(() => null)
+  const claudeRouter = getClaudeRouterSafe()
+  return router({
+    projects: projectsRouter,
+    chats: chatsRouter,
+    harvey: harveyRouter,
+    ...(claudeRouter ? { claude: claudeRouter as any } : {}),
+  })
 }
 
 export type CoreAppRouter = ReturnType<typeof createCoreAppRouter>

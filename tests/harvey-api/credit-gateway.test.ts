@@ -18,6 +18,12 @@ mock.module("../../src/main/lib/trpc/routers", () => ({
   createAppRouter: () => ({}),
 }))
 
+mock.module("../../src/main/lib/trpc/routers/core", () => ({
+  createCoreAppRouter: () => ({
+    createCaller: () => ({}),
+  }),
+}))
+
 mock.module("electron", () => ({
   app: {
     isPackaged: false,

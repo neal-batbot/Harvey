@@ -2,7 +2,6 @@ import http from "node:http"
 import { URL } from "node:url"
 import crypto from "node:crypto"
 import { createHTTPHandler } from "@trpc/server/adapters/standalone"
-import superjson from "superjson"
 import { createCoreAppRouter } from "../trpc/routers/core"
 import { getCoreService } from "../../../../packages/core-service/src"
 import { mapClaudeChunkToStreamEvent } from "../../../../packages/protocol/src"
@@ -278,19 +277,6 @@ function createHarveyServer() {
     trpcHandler = createHTTPHandler({
       basePath: "/api/trpc/",
       router: appRouter,
-      transformer: superjson,
-      responseMeta({ type }) {
-        if (type === "subscription") {
-          return {
-            headers: {
-              "cache-control": "no-cache",
-              connection: "keep-alive",
-              "x-accel-buffering": "no",
-            },
-          }
-        }
-        return {}
-      },
       createContext: () => ({
         getWindow: () => null,
       }),

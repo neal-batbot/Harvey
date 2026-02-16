@@ -36,7 +36,7 @@ function getAuthManagerSafe():
   | { getValidToken: () => Promise<string | null> }
   | null {
   try {
-    const mainModule = requireMainModule("../../../index") as {
+    const mainModule = requireMainModule("../../../auth-manager") as {
       getAuthManager?: () => { getValidToken: () => Promise<string | null> } | null
     }
     return mainModule.getAuthManager?.() ?? null

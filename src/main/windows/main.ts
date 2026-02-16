@@ -12,13 +12,15 @@ import {
 } from "electron"
 import { join } from "path"
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from "fs"
+import { createRequire } from "node:module"
 import { createIPCHandler } from "trpc-electron/main"
 import { logRuntime } from "../lib/debug/runtime-log"
 import { getAuthManager, handleAuthCode, getBaseUrl } from "../index"
 import { registerGitWatcherIPC } from "../lib/git/watcher"
 import { registerThemeScannerIPC } from "../lib/vscode-theme-scanner"
-import { createFullAppRouter } from "../lib/trpc/routers"
 import { windowManager } from "./window-manager"
+
+const requireMainModule = createRequire(import.meta.url)
 
 // Helper to get window from IPC event
 function getWindowFromEvent(
@@ -33,7 +35,13 @@ function getWindowFromEvent(
 let ipcHandlersRegistered = false
 
 function createFullAppRouterForWindow(getWindow: () => BrowserWindow | null) {
-  return createFullAppRouter(getWindow)
+  const module = requireMainModule("../lib/trpc/routers") as {
+    createFullAppRouter?: (getWindow: () => BrowserWindow | null) => unknown
+  }
+  if (!module.createFullAppRouter) {
+    throw new Error("createFullAppRouter is not available")
+  }
+  return module.createFullAppRouter(getWindow)
 }
 
 function registerGitWatcherIPCWithRequire() {

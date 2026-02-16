@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/electron/main"
 import { app, BrowserWindow, Menu, session } from "electron"
 import { existsSync, readFileSync, readlinkSync, unlinkSync } from "fs"
 import { createServer } from "http"
+import { createRequire } from "node:module"
 import { join } from "path"
 import { AuthManager, initAuthManager, getAuthManager as getAuthManagerFromModule } from "./auth-manager"
 import {
@@ -36,7 +37,6 @@ import {
 import { startHarveyApiServer } from "./lib/harvey/openai-api"
 import { syncSkillPacksFromDevKit } from "./lib/harvey/skill-packs"
 import { cleanupGitWatchers } from "./lib/git/watcher"
-import { getAllMcpConfigHandler } from "./lib/trpc/routers/claude"
 import { windowManager } from "./windows/window-manager"
 
 import { IS_DEV, AUTH_SERVER_PORT } from "./constants"
@@ -48,6 +48,18 @@ const HARVEY_API_PORT = Number.parseInt(process.env.HARVEY_API_PORT || "", 10)
 const HARVEY_API_ONLY = process.env.HARVEY_API_ONLY === "1"
 const shouldStartHarveyApi = Number.isFinite(HARVEY_API_PORT) && HARVEY_API_PORT > 0
 let harveyApiServer: { close: () => Promise<void> } | null = null
+const requireMainModule = createRequire(import.meta.url)
+
+function getAllMcpConfigHandlerSafe(): (() => Promise<void>) | null {
+  try {
+    const module = requireMainModule("./lib/trpc/routers/claude") as {
+      getAllMcpConfigHandler?: () => Promise<void>
+    }
+    return module.getAllMcpConfigHandler ?? null
+  } catch {
+    return null
+  }
+}
 
 async function cleanupGitWatchersWithRequire() {
   await cleanupGitWatchers()
@@ -994,7 +1006,10 @@ if (gotTheLock) {
     // This populates the cache so all future sessions can use filtered MCP servers
     setTimeout(async () => {
       try {
-        await getAllMcpConfigHandler()
+        const warmup = getAllMcpConfigHandlerSafe()
+        if (warmup) {
+          await warmup()
+        }
       } catch (error) {
         console.error("[App] MCP warmup failed:", error)
       }

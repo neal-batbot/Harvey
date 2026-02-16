@@ -65,7 +65,7 @@ export async function getSessionMessages(subChatId: string) {
 
 export async function cancelSession(subChatId: string) {
   const caller = await createCaller()
-  return caller.claude.cancel({ subChatId })
+  return (caller as any).claude.cancel({ subChatId })
 }
 
 export async function startClaudeStream(input: {
@@ -85,7 +85,7 @@ export async function startClaudeStream(input: {
   const appRouter = createCoreAppRouter(() => null)
   const caller = appRouter.createCaller({ getWindow: () => null })
 
-  return caller.claude.chat({
+  return (caller as any).claude.chat({
     subChatId: input.subChatId,
     chatId: input.chatId,
     prompt: input.prompt,
