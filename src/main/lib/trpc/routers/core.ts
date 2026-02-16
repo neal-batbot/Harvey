@@ -1,5 +1,5 @@
 import { BrowserWindow } from "electron"
-import { createFullAppRouter } from "./index"
+import { createAppRouter } from "./index"
 
 /**
  * Core router for Harvey API paths.
@@ -10,7 +10,7 @@ import { createFullAppRouter } from "./index"
 export function createCoreAppRouter(_getWindow: () => BrowserWindow | null) {
   // Runtime compatibility first: core API shares the full router surface
   // so renderer HTTP mode (5173/8787) doesn't miss procedures.
-  return createFullAppRouter(() => null)
+  return createAppRouter(() => null)
 }
 
 export type CoreAppRouter = ReturnType<typeof createCoreAppRouter>
