@@ -22,10 +22,10 @@ import { harveyRouter } from "./harvey"
 import { BrowserWindow } from "electron"
 
 /**
- * Create the main app router
+ * Create the full app router
  * Uses getter pattern to avoid stale window references
  */
-export function createAppRouter(getWindow: () => BrowserWindow | null) {
+export function createFullAppRouter(getWindow: () => BrowserWindow | null) {
   return router({
     projects: projectsRouter,
     chats: chatsRouter,
@@ -52,6 +52,11 @@ export function createAppRouter(getWindow: () => BrowserWindow | null) {
 }
 
 /**
+ * Backward-compatible alias.
+ */
+export const createAppRouter = createFullAppRouter
+
+/**
  * Export the router type for client usage
  */
-export type AppRouter = ReturnType<typeof createAppRouter>
+export type AppRouter = ReturnType<typeof createFullAppRouter>

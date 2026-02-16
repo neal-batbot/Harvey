@@ -13,11 +13,11 @@ import {
 import { join } from "path"
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from "fs"
 import { createIPCHandler } from "trpc-electron/main"
-import { createAppRouter } from "../lib/trpc/routers"
 import { logRuntime } from "../lib/debug/runtime-log"
 import { getAuthManager, handleAuthCode, getBaseUrl } from "../index"
 import { registerGitWatcherIPC } from "../lib/git/watcher"
 import { registerThemeScannerIPC } from "../lib/vscode-theme-scanner"
+import { createFullAppRouter } from "../lib/trpc/routers"
 import { windowManager } from "./window-manager"
 
 // Helper to get window from IPC event
@@ -31,6 +31,22 @@ function getWindowFromEvent(
 
 // Register IPC handlers for window operations (only once)
 let ipcHandlersRegistered = false
+
+function createFullAppRouterForWindow(getWindow: () => BrowserWindow | null) {
+  return createFullAppRouter(getWindow)
+}
+
+function registerGitWatcherIPCWithRequire() {
+  registerGitWatcherIPC()
+}
+
+function registerThemeScannerIPCWithRequire() {
+  registerThemeScannerIPC()
+}
+
+function getWindowManager() {
+  return windowManager
+}
 
 function registerIpcHandlers(): void {
   if (ipcHandlersRegistered) return
@@ -72,7 +88,7 @@ function registerIpcHandlers(): void {
   // Note: Update checking is now handled by auto-updater module (lib/auto-updater.ts)
   ipcMain.handle("app:set-badge", (event, count: number | null) => {
     const win = getWindowFromEvent(event)
-    if (process.platform === "darwin") {
+    if (process.platform === "darwin" && app.dock) {
       app.dock.setBadge(count ? String(count) : "")
     } else if (process.platform === "win32" && win) {
       // Windows: Update title with count as fallback
@@ -331,13 +347,14 @@ function registerIpcHandlers(): void {
       console.error("[Auth] Failed to clear cookie:", err)
     }
     // Show login page in all windows
-    for (const win of windowManager.getAll()) {
+    for (const win of getWindowManager().getAll()) {
       showLoginPageInWindow(win)
     }
   })
 
   ipcMain.handle("auth:start-flow", (event) => {
     if (!validateSender(event)) return
+    console.log("[Auth] stage=desktop_auth_start")
     const win = getWindowFromEvent(event)
     getAuthManager().startAuthFlow(win)
   })
@@ -498,10 +515,10 @@ function registerIpcHandlers(): void {
   )
 
   // Register git watcher IPC handlers
-  registerGitWatcherIPC()
+  registerGitWatcherIPCWithRequire()
 
   // Register VS Code theme scanner IPC handlers
-  registerThemeScannerIPC()
+  registerThemeScannerIPCWithRequire()
 }
 
 /**
@@ -526,6 +543,7 @@ function showLoginPageInWindow(window: BrowserWindow): void {
  * Show login page in the focused window (or first window)
  */
 export function showLoginPage(): void {
+  const windowManager = getWindowManager()
   const win = windowManager.getFocused() || windowManager.getAll()[0]
   if (!win) return
   showLoginPageInWindow(win)
@@ -539,14 +557,14 @@ let ipcHandler: ReturnType<typeof createIPCHandler> | null = null
  * Used by tRPC procedures that need window access
  */
 export function getWindow(): BrowserWindow | null {
-  return windowManager.getFocused()
+  return getWindowManager().getFocused()
 }
 
 /**
  * Get all windows
  */
 export function getAllWindows(): BrowserWindow[] {
-  return windowManager.getAll()
+  return getWindowManager().getAll()
 }
 
 /**
@@ -610,6 +628,7 @@ export function createWindow(options?: { chatId?: string; subChatId?: string; sp
   })
 
   // Register window with manager and get stable ID for localStorage namespacing
+  const windowManager = getWindowManager()
   const stableWindowId = windowManager.register(window)
   console.log(
     `[Main] Created window ${window.id} with stable ID "${stableWindowId}" (total: ${windowManager.count()})`,
@@ -622,7 +641,7 @@ export function createWindow(options?: { chatId?: string; subChatId?: string; sp
   } else {
     // Create new handler with context
     ipcHandler = createIPCHandler({
-      router: createAppRouter(getWindow),
+      router: createFullAppRouterForWindow(getWindow) as any,
       windows: [window],
       createContext: async () => ({
         getWindow,
@@ -702,7 +721,7 @@ export function createWindow(options?: { chatId?: string; subChatId?: string; sp
     console.log("[Main] ✓ User authenticated, loading app")
     // Get stable window ID from manager (assigned during register)
     // "main" for first window, "window-2", "window-3", etc. for additional windows
-    const windowId = windowManager.getStableId(window)
+    const windowId = getWindowManager().getStableId(window)
 
     // Build URL params including optional chatId/subChatId
     const buildParams = (params: URLSearchParams) => {

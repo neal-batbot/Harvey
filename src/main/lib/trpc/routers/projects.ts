@@ -155,7 +155,7 @@ export const projectsRouter = router({
    * Based on PR #16 by @caffeinum
    */
   getLaunchDirectory: publicProcedure.query(() => {
-    return getLaunchDirectory()
+    return getLaunchDirectorySafe()
   }),
 
   /**
@@ -567,8 +567,10 @@ export const projectsRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const window = getRequestWindow(ctx)
+      const electron = getElectronModule()
+      const dialog = electron?.dialog
 
-      if (!window) {
+      if (!window || !dialog) {
         return { success: false as const, reason: "no-window" as const }
       }
 
@@ -657,8 +659,11 @@ export const projectsRouter = router({
     .input(z.object({ suggestedName: z.string() }))
     .mutation(async ({ input, ctx }) => {
       const window = getRequestWindow(ctx)
+      const electron = getElectronModule()
+      const dialog = electron?.dialog
+      const app = electron?.app
 
-      if (!window) {
+      if (!window || !dialog || !app) {
         return { success: false as const, reason: "no-window" as const }
       }
 
@@ -695,7 +700,10 @@ export const projectsRouter = router({
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input, ctx }) => {
       const window = getRequestWindow(ctx)
-      if (!window) return null
+      const electron = getElectronModule()
+      const dialog = electron?.dialog
+      const app = electron?.app
+      if (!window || !dialog || !app) return null
 
       if (!window.isFocused()) {
         window.focus()

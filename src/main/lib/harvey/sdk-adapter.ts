@@ -18,6 +18,60 @@ function getHeader(headers: IncomingHttpHeaders, key: string): string | null {
   return value
 }
 
+function getWorkspaceRoot() {
+  return process.env.HARVEY_WORKSPACE_ROOT || path.join(process.cwd(), "storage", "tenants")
+}
+
+async function resolveViaDevKit(input: {
+  headers: IncomingHttpHeaders
+}): Promise<HarveyAuthContext | null> {
+  const baseUrl = process.env.HARVEY_DEVKIT_BASE_URL || ""
+  const internalKey = process.env.HARVEY_INTERNAL_API_KEY || ""
+  if (!baseUrl || !internalKey) return null
+
+  const authorization = getHeader(input.headers, "authorization")
+  const apiKey = getHeader(input.headers, "x-api-key")
+  const desktopToken = getHeader(input.headers, "x-desktop-token")
+  const orgId =
+    getHeader(input.headers, "x-organization-id") ||
+    getHeader(input.headers, "x-tenant-id")
+
+  if (!authorization && !apiKey && !desktopToken) return null
+
+  const response = await fetch(`${baseUrl.replace(/\/$/, "")}/api/internal/auth/resolve`, {
+    method: "GET",
+    headers: {
+      "x-harvey-internal-key": internalKey,
+      ...(authorization ? { authorization } : {}),
+      ...(apiKey ? { "x-api-key": apiKey } : {}),
+      ...(desktopToken ? { "x-desktop-token": desktopToken } : {}),
+      ...(orgId ? { "x-organization-id": orgId } : {}),
+    },
+  })
+
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("Unauthorized request")
+    }
+    throw new Error(`DevKit auth resolve failed: ${response.status}`)
+  }
+
+  const payload = (await response.json().catch(() => ({}))) as {
+    userId?: string
+    organizationId?: string
+  }
+
+  if (!payload.userId || !payload.organizationId) {
+    throw new Error("DevKit auth resolve returned invalid payload")
+  }
+
+  return {
+    tenantId: payload.organizationId,
+    userId: payload.userId,
+    workspacePath: path.resolve(getWorkspaceRoot(), payload.organizationId, "workspace"),
+  }
+}
+
 /**
  * SDK integration point (rate limit/auth/tenant isolation).
  *
@@ -47,6 +101,11 @@ export async function applyHarveySdkGuards(input: {
     }
   }
 
+  const resolvedFromDevKit = await resolveViaDevKit(input)
+  if (resolvedFromDevKit) {
+    return resolvedFromDevKit
+  }
+
   const tenantId =
     getHeader(input.headers, "x-organization-id") ||
     getHeader(input.headers, "x-tenant-id")
@@ -56,10 +115,7 @@ export async function applyHarveySdkGuards(input: {
     throw new Error("Missing required header: x-organization-id (or x-tenant-id)")
   }
 
-  const workspaceRoot =
-    process.env.HARVEY_WORKSPACE_ROOT || path.join(process.cwd(), "storage", "tenants")
-
-  const workspacePath = path.resolve(workspaceRoot, tenantId, "workspace")
+  const workspacePath = path.resolve(getWorkspaceRoot(), tenantId, "workspace")
 
   return {
     tenantId,

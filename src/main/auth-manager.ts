@@ -11,6 +11,15 @@ export function isDevSkipAuth(): boolean {
   return val === "true" || val === "1"
 }
 
+export function isDesktopAuthV2Enabled(): boolean {
+  const val =
+    import.meta.env.MAIN_VITE_HARVEY_DESKTOP_AUTH_V2 ??
+    process.env.MAIN_VITE_HARVEY_DESKTOP_AUTH_V2 ??
+    process.env.HARVEY_DESKTOP_AUTH_V2
+  if (val == null) return true
+  return val === "true" || val === "1"
+}
+
 /** Dev-mode token sentinel value */
 export const DEV_SKIP_TOKEN = "dev-token-skip"
 
@@ -41,6 +50,7 @@ export class AuthManager {
 
     // Schedule refresh if already authenticated
     if (!this.skipAuth && this.store.isAuthenticated()) {
+      console.log("[Auth] stage=desktop_session_restored")
       this.scheduleRefresh()
     }
   }
@@ -62,6 +72,7 @@ export class AuthManager {
    * Called after receiving code via deep link
    */
   async exchangeCode(code: string): Promise<AuthData> {
+    console.log("[Auth] stage=desktop_exchange_start")
     const response = await fetch(`${this.getApiUrl()}/api/auth/desktop/exchange`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -72,8 +83,14 @@ export class AuthManager {
     })
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: "Unknown error" }))
-      throw new Error(error.error || `Exchange failed: ${response.status}`)
+      const payload = await response.json().catch(() => ({}))
+      const message =
+        payload?.error?.message || payload?.error || `Exchange failed: ${response.status}`
+      const requestId = payload?.error?.requestId
+      console.warn(
+        `[Auth] stage=desktop_exchange_failed status=${response.status}${requestId ? ` requestId=${requestId}` : ""}`
+      )
+      throw new Error(message)
     }
 
     const data = await response.json()
@@ -86,8 +103,10 @@ export class AuthManager {
     }
 
     this.store.save(authData)
+    console.log("[Auth] stage=desktop_session_stored")
     this.scheduleRefresh()
 
+    console.log("[Auth] stage=desktop_exchange_success")
     return authData
   }
 
@@ -136,7 +155,11 @@ export class AuthManager {
       })
 
       if (!response.ok) {
-        console.error("Refresh failed:", response.status)
+        const payload = await response.json().catch(() => ({}))
+        const requestId = payload?.error?.requestId
+        console.error(
+          `Refresh failed: ${response.status}${requestId ? ` requestId=${requestId}` : ""}`
+        )
         // If refresh fails, clear auth and require re-login
         if (response.status === 401) {
           this.logout()
@@ -240,12 +263,13 @@ export class AuthManager {
   startAuthFlow(mainWindow: BrowserWindow | null): void {
     const { shell } = require("electron")
     const apiUrl = this.getApiUrl()
+    const authV2Enabled = isDesktopAuthV2Enabled()
 
     let authUrl = `${apiUrl}/auth/desktop?auto=true`
 
     // In dev mode, use localhost callback (we run HTTP server on AUTH_SERVER_PORT)
     // Also pass the protocol so web knows which deep link to use as fallback
-    if (this.isDev) {
+    if (authV2Enabled && this.isDev) {
       authUrl += `&callback=${encodeURIComponent(`http://localhost:${AUTH_SERVER_PORT}/auth/callback`)}`
       // Pass dev protocol so production web can use correct deep link if callback fails
       authUrl += `&protocol=${encodeURIComponent(process.env.HARVEY_DESKTOP_PROTOCOL_DEV || "twentyfirst-agents-dev")}`
@@ -262,6 +286,7 @@ export class AuthManager {
         message: "Prepared auth URL for external browser",
         data: {
           isDev: this.isDev,
+          authV2Enabled,
           apiUrl,
           authUrl,
           hasMainWindow: !!mainWindow,
@@ -271,6 +296,7 @@ export class AuthManager {
     }).catch(() => {})
     // #endregion
 
+    console.log("[Auth] stage=desktop_browser_opened")
     shell.openExternal(authUrl)
   }
 

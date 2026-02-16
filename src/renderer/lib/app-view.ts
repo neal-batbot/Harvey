@@ -1,4 +1,5 @@
 export type AppView =
+  | "web-login"
   | "billing"
   | "anthropic-onboarding"
   | "api-key-onboarding"
@@ -7,6 +8,8 @@ export type AppView =
 
 export type AppViewInput = {
   isWebMode: boolean
+  webLoginGateEnabled: boolean
+  webAuthenticated: boolean
   billingMethod: "claude-subscription" | "api-key" | "custom-model" | null
   anthropicOnboardingCompleted: boolean
   apiKeyOnboardingCompleted: boolean
@@ -15,7 +18,11 @@ export type AppViewInput = {
 }
 
 export function resolveAppView(input: AppViewInput): AppView {
-  if (input.isWebMode) return "agents"
+  if (input.isWebMode) {
+    // Web debug mode always lands on chat UI first.
+    // Auth is handled as a soft check during feature actions.
+    return "agents"
+  }
 
   if (!input.billingMethod) {
     return "billing"

@@ -1,6 +1,5 @@
 import { z } from "zod"
-import { getAuthManager } from "../../../index"
-import { DEV_SKIP_TOKEN, isDevSkipAuth } from "../../../auth-manager"
+import { getAuthManager, isDevSkipAuth } from "../../../auth-manager"
 import { getApiUrl } from "../../config"
 import { publicProcedure, router } from "../index"
 
@@ -9,6 +8,7 @@ import { publicProcedure, router } from "../index"
  */
 async function getDesktopToken(): Promise<string | null> {
   const authManager = getAuthManager()
+  if (!authManager) return null
   return authManager.getValidToken()
 }
 
@@ -266,4 +266,38 @@ export const harveyRouter = router({
         return { records: [], total: 0, page: input.page, limit: input.limit }
       }
     }),
+
+  /**
+   * Get workspace quota summary for current organization
+   */
+  getWorkspaceSummary: publicProcedure.query(async () => {
+    if (isDevSkipAuth()) {
+      return {
+        organizationId: DEV_MOCK_OVERVIEW.currentOrganization.id,
+        policy: "fixed_pool",
+        orgPoolLimit: 5,
+        memberLimit: 3,
+        orgUsed: 1,
+        memberUsed: 1,
+        remaining: 2,
+        canCreate: true,
+      }
+    }
+
+    const token = await getDesktopToken()
+    if (!token && !hasDevkitInternalAuth()) return null
+
+    try {
+      const res = await devkitFetch("/api/organization/workspaces/summary")
+      if (!res.ok) {
+        console.error("[Harvey] Failed to fetch workspace summary:", res.status)
+        return null
+      }
+      const data = await res.json()
+      return data || null
+    } catch (error) {
+      console.error("[Harvey] Failed to fetch workspace summary:", error)
+      return null
+    }
+  }),
 })

@@ -192,14 +192,14 @@ bun run dev
 ### Release Commands
 
 ```bash
-# Full release (build, sign, submit notarization, upload to CDN)
+# Full release (build, sign, upload to CDN)
 bun run release
 
 # Or step by step:
 bun run build              # Compile TypeScript
 bun run package:mac        # Build & sign macOS app
 bun run dist:manifest      # Generate latest-mac.yml manifests
-./scripts/upload-release-wrangler.sh  # Submit notarization & upload to R2 CDN
+./scripts/upload-release-wrangler.sh  # Upload artifacts to R2 CDN (requires R2_BUCKET)
 ```
 
 ### Bump Version Before Release

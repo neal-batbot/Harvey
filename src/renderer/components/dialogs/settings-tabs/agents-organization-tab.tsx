@@ -90,6 +90,10 @@ export function AgentsOrganizationTab() {
     data: history,
     isLoading: historyLoading,
   } = trpc.harvey.getCreditHistory.useQuery({ page: historyPage, limit: 20 })
+  const {
+    data: workspaceSummary,
+    isLoading: workspaceSummaryLoading,
+  } = trpc.harvey.getWorkspaceSummary.useQuery()
 
   // Accumulate records as pages load
   useEffect(() => {
@@ -318,6 +322,59 @@ export function AgentsOrganizationTab() {
       </div>
 
       {/* === Section 3: Credit History === */}
+      <div className="bg-background rounded-lg border border-border overflow-hidden">
+        <div className="p-4">
+          <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
+            Workspace Quota
+          </h4>
+
+          {workspaceSummaryLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-6 w-40" />
+              <Skeleton className="h-4 w-56" />
+            </div>
+          ) : workspaceSummary ? (
+            <div className="space-y-2 text-xs">
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-[10px] px-1.5 py-0 capitalize">
+                  {workspaceSummary.policy}
+                </Badge>
+                <span className="text-muted-foreground">
+                  {workspaceSummary.canCreate ? "Can create workspace" : "Quota reached"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded border border-border/60 px-2 py-1.5">
+                  <div className="text-muted-foreground">Member</div>
+                  <div className="font-medium">
+                    {workspaceSummary.memberUsed}
+                    {" / "}
+                    {workspaceSummary.memberLimit ?? "∞"}
+                  </div>
+                </div>
+                <div className="rounded border border-border/60 px-2 py-1.5">
+                  <div className="text-muted-foreground">Organization</div>
+                  <div className="font-medium">
+                    {workspaceSummary.orgUsed}
+                    {" / "}
+                    {workspaceSummary.orgPoolLimit ?? "∞"}
+                  </div>
+                </div>
+              </div>
+              <div className="text-muted-foreground">
+                Remaining: {workspaceSummary.remaining ?? "∞"}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Workspace quota data is unavailable.
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* === Section 4: Credit History === */}
       <div className="bg-background rounded-lg border border-border overflow-hidden">
         <div className="p-4">
           <div className="flex items-center justify-between mb-3">

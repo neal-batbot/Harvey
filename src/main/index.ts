@@ -26,7 +26,6 @@ import {
   uninstallCli,
   parseLaunchDirectory,
 } from "./lib/cli"
-import { cleanupGitWatchers } from "./lib/git/watcher"
 import { cancelAllPendingOAuth, handleMcpOAuthCallback } from "./lib/mcp-auth"
 import {
   createMainWindow,
@@ -34,9 +33,11 @@ import {
   getWindow,
   getAllWindows,
 } from "./windows/main"
-import { windowManager } from "./windows/window-manager"
 import { startHarveyApiServer } from "./lib/harvey/openai-api"
 import { syncSkillPacksFromDevKit } from "./lib/harvey/skill-packs"
+import { cleanupGitWatchers } from "./lib/git/watcher"
+import { getAllMcpConfigHandler } from "./lib/trpc/routers/claude"
+import { windowManager } from "./windows/window-manager"
 
 import { IS_DEV, AUTH_SERVER_PORT } from "./constants"
 
@@ -47,6 +48,14 @@ const HARVEY_API_PORT = Number.parseInt(process.env.HARVEY_API_PORT || "", 10)
 const HARVEY_API_ONLY = process.env.HARVEY_API_ONLY === "1"
 const shouldStartHarveyApi = Number.isFinite(HARVEY_API_PORT) && HARVEY_API_PORT > 0
 let harveyApiServer: { close: () => Promise<void> } | null = null
+
+async function cleanupGitWatchersWithRequire() {
+  await cleanupGitWatchers()
+}
+
+function getWindowManagerWithRequire() {
+  return windowManager
+}
 
 // Set dev mode userData path BEFORE requestSingleInstanceLock()
 // This ensures dev and prod have separate instance locks
@@ -104,6 +113,7 @@ export function getAuthManager(): AuthManager {
 
 // Handle auth code from deep link (exported for IPC handlers)
 export async function handleAuthCode(code: string): Promise<void> {
+  console.log("[Auth] stage=desktop_callback_received")
   console.log("[Auth] Handling auth code:", code.slice(0, 8) + "...")
 
   try {
@@ -153,7 +163,7 @@ export async function handleAuthCode(code: string): Promise<void> {
         win.webContents.send("auth:success", authData.user)
 
         // Use stable window ID (main, window-2, etc.) instead of Electron's numeric ID
-        const stableId = windowManager.getStableId(win)
+        const stableId = getWindowManagerWithRequire().getStableId(win)
 
         if (process.env.ELECTRON_RENDERER_URL) {
           // Pass window ID via query param for dev mode
@@ -844,7 +854,7 @@ if (gotTheLock) {
     }
 
     // macOS: Set dock menu (right-click on dock icon)
-    if (process.platform === "darwin") {
+    if (process.platform === "darwin" && app.dock) {
       const dockMenu = Menu.buildFromTemplate([
         {
           label: "New Window",
@@ -984,7 +994,6 @@ if (gotTheLock) {
     // This populates the cache so all future sessions can use filtered MCP servers
     setTimeout(async () => {
       try {
-        const { getAllMcpConfigHandler } = await import("./lib/trpc/routers/claude")
         await getAllMcpConfigHandler()
       } catch (error) {
         console.error("[App] MCP warmup failed:", error)
@@ -1023,7 +1032,7 @@ if (gotTheLock) {
   app.on("before-quit", async () => {
     console.log("[App] Shutting down...")
     cancelAllPendingOAuth()
-    await cleanupGitWatchers()
+    await cleanupGitWatchersWithRequire()
     await shutdownAnalytics()
     if (harveyApiServer) {
       await harveyApiServer.close()

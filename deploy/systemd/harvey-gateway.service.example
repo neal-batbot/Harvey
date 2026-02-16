@@ -1,0 +1,18 @@
+[Unit]
+Description=Harvey Gateway (OpenAI compatible API)
+After=network.target
+
+[Service]
+Type=simple
+User=harvey
+Group=harvey
+WorkingDirectory=/opt/harvey
+EnvironmentFile=/etc/harvey/gateway.env
+ExecStart=/usr/bin/env bash -lc 'bun run harvey:api:prod'
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

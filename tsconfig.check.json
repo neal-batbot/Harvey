@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/env.d.ts",
+    "src/main/auth-manager.ts",
+    "src/main/index.ts",
+    "src/main/windows/main.ts",
+    "src/main/lib/config.ts",
+    "src/main/lib/harvey/**/*.ts",
+    "src/main/lib/trpc/index.ts",
+    "src/main/lib/trpc/routers/core.ts",
+    "src/main/lib/trpc/routers/harvey.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "release",
+    "**/*.test.ts"
+  ]
+}
