@@ -1,10 +1,10 @@
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
-import { BrowserWindow } from "electron"
+import type { BrowserWindow as ElectronBrowserWindow } from "electron"
+import { createRequire } from "node:module"
 import * as fs from "fs/promises"
 import * as path from "path"
 import simpleGit from "simple-git"
 import { z } from "zod"
-import { getAuthManager } from "../../../index"
 import {
   trackPRCreated,
   trackWorkspaceArchived,
@@ -29,6 +29,42 @@ import { terminalManager } from "../../terminal/manager"
 import { getApiUrl } from "../../config"
 import { publicProcedure, router } from "../index"
 
+const requireMainModule = createRequire(import.meta.url)
+const requireElectronModule = createRequire(import.meta.url)
+
+function getAuthManagerSafe():
+  | { getValidToken: () => Promise<string | null> }
+  | null {
+  try {
+    const mainModule = requireMainModule("../../../index") as {
+      getAuthManager?: () => { getValidToken: () => Promise<string | null> } | null
+    }
+    return mainModule.getAuthManager?.() ?? null
+  } catch (error) {
+    console.warn("[chats] auth manager unavailable in core/web runtime:", error)
+    return null
+  }
+}
+
+function getBrowserWindowApi():
+  | {
+      fromId: (id: number) => ElectronBrowserWindow | null
+      getAllWindows: () => ElectronBrowserWindow[]
+    }
+  | null {
+  try {
+    const electron = requireElectronModule("electron") as {
+      BrowserWindow?: {
+        fromId: (id: number) => ElectronBrowserWindow | null
+        getAllWindows: () => ElectronBrowserWindow[]
+      }
+    }
+    return electron.BrowserWindow ?? null
+  } catch {
+    return null
+  }
+}
+
 type WorktreeSetupFailurePayload = {
   kind: "create-failed" | "setup-failed"
   message: string
@@ -39,8 +75,9 @@ function sendWorktreeSetupFailure(
   windowId: number | null,
   payload: WorktreeSetupFailurePayload,
 ): void {
-  if (typeof BrowserWindow === "undefined") return
-  const targets: BrowserWindow[] = []
+  const BrowserWindow = getBrowserWindowApi()
+  if (!BrowserWindow) return
+  const targets: ElectronBrowserWindow[] = []
 
   try {
     if (windowId !== null) {
@@ -1099,8 +1136,8 @@ export const chatsRouter = router({
         // Online - call web API to generate commit message
         let apiError: string | null = null
         try {
-          const authManager = getAuthManager()
-          const token = await authManager.getValidToken()
+          const authManager = getAuthManagerSafe()
+          const token = authManager ? await authManager.getValidToken() : null
           // Use localhost in dev, production otherwise
           const apiUrl = getApiUrl()
 
@@ -1225,8 +1262,8 @@ export const chatsRouter = router({
         }
 
         // Online - use web API
-        const authManager = getAuthManager()
-        const token = await authManager.getValidToken()
+        const authManager = getAuthManagerSafe()
+        const token = authManager ? await authManager.getValidToken() : null
         const apiUrl = getApiUrl()
 
         console.log(

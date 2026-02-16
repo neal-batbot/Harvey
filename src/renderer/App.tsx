@@ -1,6 +1,6 @@
 import { Provider as JotaiProvider, useAtomValue, useSetAtom } from "jotai"
 import { ThemeProvider, useTheme } from "next-themes"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useReducer } from "react"
 import { Toaster } from "sonner"
 import { TooltipProvider } from "./components/ui/tooltip"
 import { TRPCProvider } from "./contexts/TRPCProvider"
@@ -13,6 +13,7 @@ import {
   ApiKeyOnboardingPage,
   BillingMethodPage,
   SelectRepoPage,
+  WebLoginPage,
 } from "./features/onboarding"
 import { identify, initAnalytics, shutdown } from "./lib/analytics"
 import {
@@ -23,6 +24,10 @@ import { appStore } from "./lib/jotai-store"
 import { getDesktopApi } from "./lib/host-capabilities"
 import { VSCodeThemeProvider } from "./lib/themes/theme-provider"
 import { resolveAppView } from "./lib/app-view"
+import {
+  authStateReducer,
+  createInitialAuthMachine,
+} from "./lib/auth-state-machine"
 import { trpc } from "./lib/trpc"
 import { isDesktopApp } from "./lib/utils/platform"
 
@@ -46,6 +51,16 @@ function ThemedToaster() {
  */
 function AppContent() {
   const isWebMode = !isDesktopApp()
+  const webLoginGateEnabled =
+    (import.meta.env.VITE_HARVEY_WEB_LOGIN_GATE ?? "true") !== "false"
+  const [authMachine, dispatchAuth] = useReducer(
+    authStateReducer,
+    createInitialAuthMachine({
+      isWebMode,
+      webLoginGateEnabled,
+    })
+  )
+  const webAuthenticated = authMachine.state === "AUTHENTICATED"
   const billingMethod = useAtomValue(billingMethodAtom)
   const setBillingMethod = useSetAtom(billingMethodAtom)
   const anthropicOnboardingCompleted = useAtomValue(
@@ -78,8 +93,7 @@ function AppContent() {
 
   // Check if user has existing CLI config (API key or proxy)
   // Based on PR #29 by @sa4hnd
-  const { data: cliConfig, isLoading: isLoadingCliConfig } =
-    trpc.claudeCode.hasExistingCliConfig.useQuery()
+  const { data: cliConfig } = trpc.claudeCode.hasExistingCliConfig.useQuery()
 
   // Migration: If user already completed Anthropic onboarding but has no billing method set,
   // automatically set it to "claude-subscription" (legacy users before billing method was added)
@@ -99,28 +113,66 @@ function AppContent() {
     }
   }, [cliConfig?.hasConfig, billingMethod, setBillingMethod, setApiKeyOnboardingCompleted])
 
+  useEffect(() => {
+    if (!isWebMode || !webLoginGateEnabled) return
+
+    const backendUrl =
+      (import.meta.env.VITE_HARVEY_BACKEND_URL as string | undefined)?.replace(/\/$/, "") ||
+      ""
+    let cancelled = false
+
+    const checkWebAuth = async (source: "initial" | "focus") => {
+      const method = "POST"
+      console.log(`[WebAuth] check start source=${source} method=${method}`)
+      try {
+        const res = await fetch(`${backendUrl}/api/user/get-user-info`, {
+          method,
+          credentials: "include",
+        })
+        if (!cancelled && res.ok) {
+          dispatchAuth({ type: "SESSION_OK" })
+        }
+        if (!cancelled && !res.ok) {
+          dispatchAuth({
+            type: "SESSION_FAIL",
+            error: {
+              code: "session_missing",
+              message: `Web session check failed with status ${res.status}`,
+            },
+          })
+        }
+        console.log(
+          `[WebAuth] check ok source=${source} method=${method} status=${res.status}`
+        )
+      } catch (error) {
+        if (!cancelled) {
+          dispatchAuth({
+            type: "SESSION_FAIL",
+            error: {
+              code: "session_check_failed",
+              message: "Web session check request failed",
+            },
+          })
+        }
+        console.warn(`[WebAuth] check failed source=${source} method=${method}`, error)
+      }
+    }
+
+    void checkWebAuth("initial")
+    const onFocus = () => {
+      console.log("[WebAuth] focus recheck")
+      void checkWebAuth("focus")
+    }
+    window.addEventListener("focus", onFocus)
+    return () => {
+      cancelled = true
+      window.removeEventListener("focus", onFocus)
+    }
+  }, [isWebMode, webLoginGateEnabled])
+
   // Fetch projects to validate selectedProject exists
   const { data: projects, isLoading: isLoadingProjects } =
     trpc.projects.list.useQuery()
-  const openFolder = trpc.projects.openFolder.useMutation({
-    onSuccess: (project) => {
-      if (!project) return
-      setSelectedProject({
-        id: project.id,
-        name: project.name,
-        path: project.path,
-        gitRemoteUrl: project.gitRemoteUrl,
-        gitProvider: project.gitProvider as
-          | "github"
-          | "gitlab"
-          | "bitbucket"
-          | null,
-        gitOwner: project.gitOwner,
-        gitRepo: project.gitRepo,
-      })
-    },
-  })
-
   // Validated project - only valid if exists in DB
   const validatedProject = useMemo(() => {
     if (!selectedProject) return null
@@ -132,64 +184,40 @@ function AppContent() {
     return exists ? selectedProject : null
   }, [selectedProject, projects, isLoadingProjects])
 
-  // Web mode: force custom-model path and skip desktop onboarding screens.
   useEffect(() => {
-    if (!isWebMode) return
-    if (!billingMethod) setBillingMethod("custom-model")
-    if (!apiKeyOnboardingCompleted) setApiKeyOnboardingCompleted(true)
-  }, [
-    isWebMode,
-    billingMethod,
-    apiKeyOnboardingCompleted,
-    setBillingMethod,
-    setApiKeyOnboardingCompleted,
-  ])
-
-  // Web mode: auto-select a project to skip repository picker.
-  useEffect(() => {
-    if (!isWebMode) return
-    if (validatedProject) return
-    if (isLoadingProjects) return
-
-    if (projects && projects.length > 0) {
-      const project = projects[0]
-      if (!project) return
-      setSelectedProject({
-        id: project.id,
-        name: project.name,
-        path: project.path,
-        gitRemoteUrl: project.gitRemoteUrl,
-        gitProvider: project.gitProvider as
-          | "github"
-          | "gitlab"
-          | "bitbucket"
-          | null,
-        gitOwner: project.gitOwner,
-        gitRepo: project.gitRepo,
-      })
-      return
-    }
-
-    if (!openFolder.isPending) {
-      openFolder.mutate()
-    }
-  }, [
-    isWebMode,
-    validatedProject,
-    isLoadingProjects,
-    projects,
-    setSelectedProject,
-    openFolder,
-  ])
+    if (!isWebMode || !webAuthenticated || isLoadingProjects) return
+    if (selectedProject || !projects || projects.length === 0) return
+    const firstProject = projects[0]
+    if (!firstProject) return
+    setSelectedProject({
+      id: firstProject.id,
+      name: firstProject.name,
+      path: firstProject.path,
+      gitRemoteUrl: firstProject.gitRemoteUrl,
+      gitProvider: firstProject.gitProvider as
+        | "github"
+        | "gitlab"
+        | "bitbucket"
+        | null,
+      gitOwner: firstProject.gitOwner,
+      gitRepo: firstProject.gitRepo,
+    })
+  }, [isWebMode, webAuthenticated, isLoadingProjects, selectedProject, projects, setSelectedProject])
 
   const view = resolveAppView({
     isWebMode,
+    webLoginGateEnabled,
+    webAuthenticated,
     billingMethod,
     anthropicOnboardingCompleted,
     apiKeyOnboardingCompleted,
     hasValidatedProject: !!validatedProject,
     isLoadingProjects,
   })
+
+  if (view === "web-login") {
+    return <WebLoginPage onAuthEvent={dispatchAuth} />
+  }
 
   if (view === "billing") {
     return <BillingMethodPage />

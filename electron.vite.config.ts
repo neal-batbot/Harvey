@@ -76,5 +76,31 @@ export default defineConfig({
         plugins: [tailwindcss, autoprefixer],
       },
     },
+    server: {
+      proxy: {
+        // Harvey tRPC calls in web debug mode -> local gateway
+        "/api/trpc": {
+          target: "http://localhost:8787",
+          changeOrigin: true,
+        },
+        // DevKit auth/session checks in web debug mode -> local devkit
+        "/api/user/get-user-info": {
+          target: "http://localhost:3000",
+          changeOrigin: true,
+        },
+        "/sign-in": {
+          target: "http://localhost:3000",
+          changeOrigin: true,
+        },
+        "/sign-up": {
+          target: "http://localhost:3000",
+          changeOrigin: true,
+        },
+        "/auth/desktop": {
+          target: "http://localhost:3000",
+          changeOrigin: true,
+        },
+      },
+    },
   },
 })

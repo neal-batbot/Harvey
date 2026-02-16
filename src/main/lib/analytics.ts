@@ -4,14 +4,40 @@
  */
 
 import { PostHog } from "posthog-node"
-import { app } from "electron"
+import { createRequire } from "node:module"
 import * as fs from "fs"
 import * as path from "path"
 
+const requireElectron = createRequire(import.meta.url)
+
+function getElectronApp():
+  | { getPath: (name: string) => string; isPackaged?: boolean; getVersion: () => string }
+  | null {
+  try {
+    const electron = requireElectron("electron") as {
+      app?: { getPath: (name: string) => string; isPackaged?: boolean; getVersion: () => string }
+    }
+    return electron.app ?? null
+  } catch {
+    return null
+  }
+}
+
+const mainEnv =
+  (typeof import.meta !== "undefined" && (import.meta as any).env
+    ? (import.meta as any).env
+    : {}) as Record<string, string | undefined>
+
 // PostHog configuration - hardcoded key for opensource users, env var override for internal builds
 // This enables analytics for all users including those building from source
-const POSTHOG_DESKTOP_KEY = import.meta.env.MAIN_VITE_POSTHOG_KEY || "phc_wM7gbrJhOLTvynyhnhPkrVGDc5mKRSXsLGQHqM3T3vq"
-const POSTHOG_HOST = import.meta.env.MAIN_VITE_POSTHOG_HOST || "https://us.i.posthog.com"
+const POSTHOG_DESKTOP_KEY =
+  mainEnv.MAIN_VITE_POSTHOG_KEY ||
+  process.env.MAIN_VITE_POSTHOG_KEY ||
+  "phc_wM7gbrJhOLTvynyhnhPkrVGDc5mKRSXsLGQHqM3T3vq"
+const POSTHOG_HOST =
+  mainEnv.MAIN_VITE_POSTHOG_HOST ||
+  process.env.MAIN_VITE_POSTHOG_HOST ||
+  "https://us.i.posthog.com"
 
 let posthog: PostHog | null = null
 let currentUserId: string | null = null
@@ -22,7 +48,8 @@ const FIRST_LAUNCH_MARKER = ".first_launch_tracked"
 
 function getFirstLaunchMarkerPath(): string {
   try {
-    return path.join(app.getPath("userData"), FIRST_LAUNCH_MARKER)
+    const userDataPath = getElectronApp()?.getPath("userData")
+    return userDataPath ? path.join(userDataPath, FIRST_LAUNCH_MARKER) : ""
   } catch {
     // app not ready yet
     return ""
@@ -60,7 +87,9 @@ let cachedConnectionMethod: string | null = null
 // Use a function to check lazily after app is ready
 function isDev(): boolean {
   try {
-    return !app.isPackaged && process.env.FORCE_ANALYTICS !== "true"
+    const electronApp = getElectronApp()
+    if (!electronApp) return true
+    return !electronApp.isPackaged && process.env.FORCE_ANALYTICS !== "true"
   } catch {
     // App not ready yet, assume dev mode
     return process.env.FORCE_ANALYTICS !== "true"
@@ -71,9 +100,10 @@ function isDev(): boolean {
  * Get common properties for all events
  */
 function getCommonProperties() {
+  const appVersion = getElectronApp()?.getVersion?.() || "dev"
   return {
     source: "desktop", // Unified source for desktop vs web analytics
-    app_version: app.getVersion(),
+    app_version: appVersion,
     platform: process.platform,
     arch: process.arch,
     electron_version: process.versions.electron,
@@ -219,6 +249,7 @@ export async function shutdown() {
  * Track app opened event
  */
 export function trackAppOpened() {
+  const appVersion = getElectronApp()?.getVersion?.() || "dev"
   const firstLaunch = isFirstLaunch()
 
   capture("desktop_opened", {
@@ -231,7 +262,7 @@ export function trackAppOpened() {
 
     // also fire a separate first_launch event for funnel analysis
     capture("first_launch", {
-      app_version: app.getVersion(),
+      app_version: appVersion,
       platform: process.platform,
     })
   }

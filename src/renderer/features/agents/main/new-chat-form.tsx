@@ -185,6 +185,14 @@ export function NewChatForm({
   const [selectedDraftId, setSelectedDraftId] = useAtom(selectedDraftIdAtom)
   const [sidebarOpen, setSidebarOpen] = useAtom(agentsSidebarOpenAtom)
   const isWebMode = !isDesktopApp()
+  const backendUrl = useMemo(
+    () =>
+      ((import.meta.env.VITE_HARVEY_BACKEND_URL as string | undefined)?.replace(
+        /\/$/,
+        "",
+      ) || ""),
+    [],
+  )
 
   // Current draft ID being edited (generated when user starts typing in empty form)
   const currentDraftIdRef = useRef<string | null>(null)
@@ -931,45 +939,88 @@ export function NewChatForm({
   })
 
   // Open folder mutation for selecting a project
+  const applySelectedProject = (project: {
+    id: string
+    name: string
+    path: string
+    gitRemoteUrl: string | null
+    gitProvider: string | null
+    gitOwner: string | null
+    gitRepo: string | null
+    updatedAt: Date
+  }) => {
+    // Optimistically update the projects list cache to prevent "Select repo" flash
+    // This ensures validatedProject can find the new project immediately
+    utils.projects.list.setData(undefined, (oldData) => {
+      if (!oldData) return [project]
+      // Check if project already exists (reopened existing project)
+      const exists = oldData.some((p) => p.id === project.id)
+      if (exists) {
+        // Update existing project's timestamp
+        return oldData.map((p) =>
+          p.id === project.id ? { ...p, updatedAt: project.updatedAt } : p,
+        )
+      }
+      // Add new project at the beginning
+      return [project, ...oldData]
+    })
+
+    setSelectedProject({
+      id: project.id,
+      name: project.name,
+      path: project.path,
+      gitRemoteUrl: project.gitRemoteUrl,
+      gitProvider: project.gitProvider as
+        | "github"
+        | "gitlab"
+        | "bitbucket"
+        | null,
+      gitOwner: project.gitOwner,
+      gitRepo: project.gitRepo,
+    })
+  }
+
   const openFolder = trpc.projects.openFolder.useMutation({
     onSuccess: (project) => {
       if (project) {
-        // Optimistically update the projects list cache to prevent "Select repo" flash
-        // This ensures validatedProject can find the new project immediately
-        utils.projects.list.setData(undefined, (oldData) => {
-          if (!oldData) return [project]
-          // Check if project already exists (reopened existing project)
-          const exists = oldData.some((p) => p.id === project.id)
-          if (exists) {
-            // Update existing project's timestamp
-            return oldData.map((p) =>
-              p.id === project.id ? { ...p, updatedAt: project.updatedAt } : p,
-            )
-          }
-          // Add new project at the beginning
-          return [project, ...oldData]
-        })
-
-        setSelectedProject({
-          id: project.id,
-          name: project.name,
-          path: project.path,
-          gitRemoteUrl: project.gitRemoteUrl,
-          gitProvider: project.gitProvider as
-            | "github"
-            | "gitlab"
-            | "bitbucket"
-            | null,
-          gitOwner: project.gitOwner,
-          gitRepo: project.gitRepo,
-        })
+        applySelectedProject(project)
       } else {
         toast.info("No folder selected")
       }
     },
+    onError: (error) => {
+      toast.error(error.message || "Failed to open folder")
+    },
   })
 
+  const ensureWebAuthenticated = useCallback(async () => {
+    if (!isWebMode) {
+      return true
+    }
+    try {
+      const response = await fetch(`${backendUrl}/api/user/get-user-info`, {
+        method: "POST",
+        credentials: "include",
+      })
+      if (response.ok) {
+        return true
+      }
+      const callbackUrl = encodeURIComponent(window.location.href)
+      toast.error("请先登录后再继续，正在打开登录页。")
+      window.open(`${backendUrl}/sign-in?callbackUrl=${callbackUrl}`, "_self")
+      return false
+    } catch (error) {
+      console.warn("[WebAuth] failed to verify session before action", error)
+      toast.error("无法验证登录状态，请先确认 3000 服务可用。")
+      return false
+    }
+  }, [isWebMode, backendUrl])
+
   const handleOpenFolder = async () => {
+    const canContinue = await ensureWebAuthenticated()
+    if (!canContinue) {
+      return
+    }
     await openFolder.mutateAsync()
   }
 
@@ -1005,6 +1056,11 @@ export function NewChatForm({
     }
 
     if ((!hasText && !hasImages && !hasFiles && !hasPastedTexts) || !selectedProject) {
+      return
+    }
+
+    const canContinue = await ensureWebAuthenticated()
+    if (!canContinue) {
       return
     }
 
@@ -1127,6 +1183,7 @@ export function NewChatForm({
     pastedTexts,
     agentMode,
     trpcUtils,
+    ensureWebAuthenticated,
   ])
 
   const handleMentionSelect = useCallback((mention: FileMentionOption) => {

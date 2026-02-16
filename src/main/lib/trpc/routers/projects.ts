@@ -2,24 +2,145 @@ import { z } from "zod"
 import { router, publicProcedure } from "../index"
 import { getDatabase, projects } from "../../db"
 import { eq, desc } from "drizzle-orm"
-import { dialog, BrowserWindow, app, type OpenDialogOptions } from "electron"
+import type { BrowserWindow as ElectronBrowserWindow, OpenDialogOptions } from "electron"
+import { createRequire } from "node:module"
 import { basename, join } from "path"
 import { exec } from "node:child_process"
 import { promisify } from "node:util"
 import { existsSync } from "node:fs"
 import { mkdir, copyFile, unlink } from "node:fs/promises"
 import { extname } from "node:path"
-import { getGitRemoteInfo } from "../../git"
+import { homedir } from "node:os"
 import { trackProjectOpened } from "../../analytics"
-import { getLaunchDirectory } from "../../cli"
-import { resolveOpenFolderFallbackPath } from "./open-folder-fallback"
+import {
+  resolveOpenFolderFallbackPath,
+  pickFolderWithoutWindow,
+} from "./open-folder-fallback"
+import {
+  claimWorkspaceQuota,
+  isWorkspaceQuotaError,
+  releaseWorkspaceQuota,
+} from "../../harvey/workspace-quota"
 
 const execAsync = promisify(exec)
+const requireElectron = createRequire(import.meta.url)
+const WORKSPACE_QUOTA_EXCEEDED_MESSAGE = "工作区额度已满，请联系管理员或升级套餐"
+
+type GitProvider = "github" | "gitlab" | "bitbucket" | null
+
+type GitRemoteInfo = {
+  remoteUrl: string | null
+  provider: GitProvider
+  owner: string | null
+  repo: string | null
+}
+
+function parseGitRemoteUrl(url: string): Omit<GitRemoteInfo, "remoteUrl"> {
+  let normalized = url.trim()
+  if (normalized.endsWith(".git")) {
+    normalized = normalized.slice(0, -4)
+  }
+
+  const httpsMatch = normalized.match(
+    /https?:\/\/(github\.com|gitlab\.com|bitbucket\.org)\/([^/]+)\/([^/]+)/,
+  )
+  if (httpsMatch) {
+    const [, host, owner, repo] = httpsMatch
+    const provider: GitProvider =
+      host === "github.com"
+        ? "github"
+        : host === "gitlab.com"
+          ? "gitlab"
+          : host === "bitbucket.org"
+            ? "bitbucket"
+            : null
+    return { provider, owner: owner || null, repo: repo || null }
+  }
+
+  const sshMatch = normalized.match(
+    /git@(github\.com|gitlab\.com|bitbucket\.org):([^/]+)\/(.+)/,
+  )
+  if (sshMatch) {
+    const [, host, owner, repo] = sshMatch
+    const provider: GitProvider =
+      host === "github.com"
+        ? "github"
+        : host === "gitlab.com"
+          ? "gitlab"
+          : host === "bitbucket.org"
+            ? "bitbucket"
+            : null
+    return { provider, owner: owner || null, repo: repo || null }
+  }
+
+  return { provider: null, owner: null, repo: null }
+}
+
+async function getGitRemoteInfo(path: string): Promise<GitRemoteInfo> {
+  try {
+    await execAsync("git rev-parse --git-dir", { cwd: path })
+    const { stdout } = await execAsync("git remote get-url origin", { cwd: path })
+    const remoteUrl = stdout.trim()
+    if (!remoteUrl) {
+      return { remoteUrl: null, provider: null, owner: null, repo: null }
+    }
+    const parsed = parseGitRemoteUrl(remoteUrl)
+    return { remoteUrl, ...parsed }
+  } catch {
+    return { remoteUrl: null, provider: null, owner: null, repo: null }
+  }
+}
+
+function getElectronModule():
+  | {
+      BrowserWindow?: typeof ElectronBrowserWindow
+      dialog?: { showOpenDialog: (window: ElectronBrowserWindow, options: OpenDialogOptions) => Promise<{ canceled: boolean; filePaths: string[] }> }
+      app?: { getPath: (name: string) => string }
+    }
+  | null {
+  try {
+    return requireElectron("electron") as any
+  } catch {
+    return null
+  }
+}
+
+function getLaunchDirectorySafe(): string | null {
+  try {
+    const cliModule = requireElectron("../../cli") as {
+      getLaunchDirectory?: () => string | null
+    }
+    return cliModule.getLaunchDirectory?.() ?? null
+  } catch {
+    return null
+  }
+}
+
+async function enforceWorkspaceClaim(workspacePath: string, workspaceName?: string) {
+  try {
+    await claimWorkspaceQuota({
+      workspacePath,
+      workspaceName,
+    })
+  } catch (error) {
+    if (isWorkspaceQuotaError(error)) {
+      if (
+        error.code === "workspace_org_limit_exceeded" ||
+        error.code === "workspace_member_limit_exceeded"
+      ) {
+        throw new Error(WORKSPACE_QUOTA_EXCEEDED_MESSAGE)
+      }
+      throw new Error(error.message || "workspace_quota_claim_failed")
+    }
+    throw error
+  }
+}
 
 function getRequestWindow(
-  ctx: { getWindow?: () => BrowserWindow | null } | undefined,
-): BrowserWindow | null {
-  if (typeof BrowserWindow === "undefined") return null
+  ctx: { getWindow?: () => ElectronBrowserWindow | null } | undefined,
+): ElectronBrowserWindow | null {
+  const BrowserWindow = getElectronModule()?.BrowserWindow
+  if (!BrowserWindow) return null
   try {
     return ctx?.getWindow?.() ?? BrowserWindow.getFocusedWindow() ?? null
   } catch (error) {
@@ -71,7 +192,7 @@ export const projectsRouter = router({
 
     let folderPath: string | null = null
 
-    const launchDirectory = getLaunchDirectory()
+    const launchDirectory = getLaunchDirectorySafe()
     const cwd = process.cwd()
     const defaultPath = process.env.HARVEY_DEFAULT_PROJECT_PATH || null
     const fallbackPath = resolveOpenFolderFallbackPath({
@@ -88,19 +209,39 @@ export const projectsRouter = router({
       )
       folderPath = fallbackPath
     } else if (!window) {
-      const inspectedPath = launchDirectory || cwd
-      console.warn(
-        `[Projects] No window and fallback path does not exist: ${inspectedPath}`,
-      )
-      return null
+      const selection = await pickFolderWithoutWindow({
+        platform: process.platform,
+        promptTitle: "Select Project Folder",
+        exec: execAsync,
+      })
+      if (selection.path) {
+        folderPath = selection.path
+      } else if (selection.reason === "canceled") {
+        return null
+      } else if (selection.reason === "unsupported-platform") {
+        const inspectedPath = launchDirectory || cwd
+        console.warn(
+          `[Projects] No window and platform has no picker fallback: ${inspectedPath}`,
+        )
+        return null
+      } else {
+        console.warn("[Projects] Failed to open macOS folder picker without window")
+        return null
+      }
     } else {
+      const electronModule = getElectronModule()
+      const dialogApi = electronModule?.dialog
+      if (!dialogApi) {
+        console.warn("[Projects] dialog API unavailable in current runtime")
+        return null
+      }
       const dialogOptions: OpenDialogOptions = {
         properties: ["openDirectory", "createDirectory"],
         title: "Select Project Folder",
         buttonLabel: "Open Project",
       }
 
-      const result = await dialog.showOpenDialog(window, dialogOptions)
+      const result = await dialogApi.showOpenDialog(window, dialogOptions)
       if (result.canceled || result.filePaths.length === 0) {
         return null
       }
@@ -112,6 +253,7 @@ export const projectsRouter = router({
     }
 
     const folderName = basename(folderPath)
+    await enforceWorkspaceClaim(folderPath, folderName)
 
     // Get git remote info
     const gitInfo = await getGitRemoteInfo(folderPath)
@@ -180,6 +322,7 @@ export const projectsRouter = router({
     .mutation(async ({ input }) => {
       const db = getDatabase()
       const name = input.name || basename(input.path)
+      await enforceWorkspaceClaim(input.path, name)
 
       // Check if project already exists
       const existing = db
@@ -229,13 +372,23 @@ export const projectsRouter = router({
    */
   delete: publicProcedure
     .input(z.object({ id: z.string() }))
-    .mutation(({ input }) => {
+    .mutation(async ({ input }) => {
       const db = getDatabase()
-      return db
+      const removed = db
         .delete(projects)
         .where(eq(projects.id, input.id))
         .returning()
         .get()
+
+      if (removed?.path) {
+        try {
+          await releaseWorkspaceQuota({ workspacePath: removed.path })
+        } catch (error) {
+          console.warn("[Projects] failed to release workspace quota:", error)
+        }
+      }
+
+      return removed
     }),
 
   /**
@@ -315,9 +468,10 @@ export const projectsRouter = router({
       }
 
       // Clone to ~/.21st/repos/{owner}/{repo}
-      const homePath = app.getPath("home")
+      const homePath = getElectronModule()?.app?.getPath("home") || homedir()
       const reposDir = join(homePath, ".21st", "repos", owner)
       const clonePath = join(reposDir, repo)
+      await enforceWorkspaceClaim(clonePath, repo)
 
       // Check if already cloned
       if (existsSync(clonePath)) {
@@ -364,7 +518,16 @@ export const projectsRouter = router({
 
       // Clone the repo
       const cloneUrl = `https://github.com/${owner}/${repo}.git`
-      await execAsync(`git clone "${cloneUrl}" "${clonePath}"`)
+      try {
+        await execAsync(`git clone "${cloneUrl}" "${clonePath}"`)
+      } catch (error) {
+        try {
+          await releaseWorkspaceQuota({ workspacePath: clonePath })
+        } catch (releaseError) {
+          console.warn("[Projects] failed to release quota after clone error:", releaseError)
+        }
+        throw error
+      }
 
       // Get git info and create project
       const db = getDatabase()
@@ -442,6 +605,8 @@ export const projectsRouter = router({
               : "not a git repository",
         }
       }
+
+      await enforceWorkspaceClaim(folderPath, basename(folderPath))
 
       // Create or update project
       const db = getDatabase()

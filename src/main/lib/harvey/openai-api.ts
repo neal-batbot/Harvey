@@ -1,10 +1,9 @@
 import http from "node:http"
 import { URL } from "node:url"
 import crypto from "node:crypto"
-import { existsSync, readFileSync } from "node:fs"
-import path from "node:path"
 import { createHTTPHandler } from "@trpc/server/adapters/standalone"
 import superjson from "superjson"
+import { createCoreAppRouter } from "../trpc/routers/core"
 import { getCoreService } from "../../../../packages/core-service/src"
 import { mapClaudeChunkToStreamEvent } from "../../../../packages/protocol/src"
 import {
@@ -21,12 +20,21 @@ import {
   startClaudeStream,
 } from "./engine-adapter"
 import { applyHarveySdkGuards } from "./sdk-adapter"
-import { createAppRouter } from "../trpc/routers"
+import {
+  canWriteByRole,
+  execInProject,
+  getMemberRole,
+  listProjectDirectory,
+  readProjectFile,
+  resolveProjectForUser,
+  writeProjectFile,
+} from "./project-runtime"
 import { getWebAppHtml, getWebAppJs } from "./web-playground"
 
 const DEVKIT_BASE_URL = process.env.HARVEY_DEVKIT_BASE_URL || ""
 const DEVKIT_INTERNAL_KEY = process.env.HARVEY_INTERNAL_API_KEY || ""
 const CREDIT_CHECK_ENABLED = process.env.HARVEY_CREDIT_CHECK !== "false"
+const DEVKIT_USER_ID = process.env.HARVEY_DEVKIT_USER_ID || ""
 
 async function fetchDevKit(
   path: string,
@@ -40,6 +48,75 @@ async function fetchDevKit(
     ...(options.userId ? { "x-harvey-user-id": options.userId } : {}),
   }
   return fetch(url, { ...options, headers })
+}
+
+async function getOrgOverviewFromDevKit(userId: string) {
+  const [planRes, orgsRes] = await Promise.all([
+    fetchDevKit("/api/desktop/user/plan", { method: "GET", userId }),
+    fetchDevKit("/api/user/organizations", { method: "GET", userId }),
+  ])
+
+  const plan = planRes && planRes.ok ? await planRes.json().catch(() => ({})) : {}
+  const orgsData = orgsRes && orgsRes.ok ? await orgsRes.json().catch(() => ({})) : {}
+  const organizations =
+    orgsData?.data?.organizations ||
+    (orgsData?.success ? orgsData?.data?.organizations : null) ||
+    []
+  const currentOrganization =
+    organizations.find((organization: any) => organization?.isCurrent) || null
+
+  return {
+    email: plan?.email ?? null,
+    plan: plan?.plan ?? "free",
+    status: plan?.status ?? null,
+    remainingCredits: plan?.credits?.remainingCredits ?? 0,
+    currentOrganization,
+    organizations,
+  }
+}
+
+async function getOrgHistoryFromDevKit(input: {
+  userId: string
+  page: number
+  limit: number
+}) {
+  const response = await fetchDevKit(
+    `/api/user/credits/history?page=${input.page}&limit=${input.limit}`,
+    { method: "GET", userId: input.userId },
+  )
+  const data = response && response.ok ? await response.json().catch(() => ({})) : {}
+  return {
+    records:
+      data?.data?.records ||
+      (data?.success ? data?.data?.records : null) ||
+      [],
+    total: data?.data?.total ?? (data?.success ? data?.data?.total : null) ?? 0,
+    page: data?.data?.page ?? (data?.success ? data?.data?.page : null) ?? input.page,
+    limit: data?.data?.limit ?? (data?.success ? data?.data?.limit : null) ?? input.limit,
+  }
+}
+
+async function switchOrgFromDevKit(input: {
+  userId: string
+  organizationId: string
+}) {
+  const response = await fetchDevKit("/api/user/switch-organization", {
+    method: "POST",
+    userId: input.userId,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ organizationId: input.organizationId }),
+  })
+  if (!response) {
+    throw new Error("Harvey DevKit is not configured")
+  }
+  if (!response.ok) {
+    const text = await response.text().catch(() => "")
+    throw new Error(`switch organization failed: ${response.status} ${text}`)
+  }
+  const data = await response.json().catch(() => ({}))
+  return {
+    currentOrgId: data?.data?.currentOrgId ?? input.organizationId,
+  }
 }
 
 async function ensureCredits(userId: string): Promise<number | null> {
@@ -120,178 +197,6 @@ function writeHtml(res: http.ServerResponse, html: string) {
   res.end(html)
 }
 
-function getContentType(filePath: string): string {
-  const ext = path.extname(filePath).toLowerCase()
-  switch (ext) {
-    case ".html":
-      return "text/html; charset=utf-8"
-    case ".js":
-      return "application/javascript; charset=utf-8"
-    case ".css":
-      return "text/css; charset=utf-8"
-    case ".json":
-      return "application/json; charset=utf-8"
-    case ".svg":
-      return "image/svg+xml"
-    case ".png":
-      return "image/png"
-    case ".jpg":
-    case ".jpeg":
-      return "image/jpeg"
-    case ".webp":
-      return "image/webp"
-    case ".ico":
-      return "image/x-icon"
-    case ".mp3":
-      return "audio/mpeg"
-    default:
-      return "application/octet-stream"
-  }
-}
-
-function getWebDesktopApiShim() {
-  return `<script>
-  (function () {
-    // #region agent log
-    try {
-      fetch('http://127.0.0.1:7245/ingest/7c130ddc-6de2-45b9-8257-0a53353be5f0',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'web-shim:load',message:'web shim loaded',data:{href: window.location.href},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H0'})}).catch(()=>{});
-    } catch {}
-    // #endregion agent log
-    const listeners = new Map();
-    function addListener(name, handler) {
-      if (!listeners.has(name)) listeners.set(name, new Set());
-      listeners.get(name).add(handler);
-      return function () {
-        const set = listeners.get(name);
-        if (set) set.delete(handler);
-      };
-    }
-    async function signedFetch(url, options) {
-      const res = await fetch(url, {
-        method: options?.method || "GET",
-        headers: options?.headers || {},
-        body: options?.body,
-        credentials: "include",
-      });
-      let data;
-      try { data = await res.json(); } catch { data = await res.text(); }
-      return { ok: res.ok, status: res.status, data };
-    }
-    async function streamFetch(url, options) {
-      const streamId = "web-stream-" + Math.random().toString(36).slice(2);
-      const res = await fetch(url, {
-        method: options?.method || "POST",
-        headers: options?.headers || {},
-        body: options?.body,
-        credentials: "include",
-      });
-      if (!res.ok || !res.body) {
-        const handlers = listeners.get("stream-error:" + streamId) || [];
-        handlers.forEach((fn) => fn("stream fetch failed"));
-        return { ok: false, streamId };
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      (async () => {
-        try {
-          while (true) {
-            const chunk = await reader.read();
-            if (chunk.done) break;
-            const text = decoder.decode(chunk.value, { stream: true });
-            const handlers = listeners.get("stream-chunk:" + streamId) || [];
-            handlers.forEach((fn) => fn(text));
-          }
-          const doneHandlers = listeners.get("stream-done:" + streamId) || [];
-          doneHandlers.forEach((fn) => fn());
-        } catch (e) {
-          const errHandlers = listeners.get("stream-error:" + streamId) || [];
-          errHandlers.forEach((fn) => fn(String(e)));
-        }
-      })();
-      return { ok: true, streamId };
-    }
-
-    // Web shim object: keep app running, while isDesktopApp() still returns false via __WEB_SHIM__.
-    window.desktopApi = {
-      __WEB_SHIM__: true,
-      platform: "darwin",
-      arch: "arm64",
-      getApiBaseUrl: async () => window.location.origin,
-      signedFetch,
-      streamFetch,
-      onStreamChunk: (id, fn) => addListener("stream-chunk:" + id, fn),
-      onStreamDone: (id, fn) => addListener("stream-done:" + id, fn),
-      onStreamError: (id, fn) => addListener("stream-error:" + id, fn),
-      openExternal: (url) => window.open(url, "_blank", "noopener,noreferrer"),
-      getVersion: async () => "web",
-      isPackaged: async () => false,
-      getUpdateChannel: async () => "web",
-      setUpdateChannel: async () => {},
-      checkForUpdates: async () => ({ updateAvailable: false }),
-      downloadUpdate: async () => {},
-      installUpdate: async () => {},
-      getUser: async () => null,
-      updateUser: async () => null,
-      logout: async () => {},
-      setWindowTitle: async () => {},
-      setTrafficLightVisibility: async () => {},
-      windowIsFullscreen: async () => false,
-      onFullscreenChange: () => () => {},
-      onWorktreeSetupFailed: () => () => {},
-      onFileChanged: () => () => {},
-      onGitStatusChanged: () => () => {},
-      subscribeToGitWatcher: async () => {},
-      unsubscribeFromGitWatcher: async () => {},
-      onShortcutNewAgent: () => () => {},
-      setAnalyticsOptOut: async () => {},
-      clipboardWrite: async (text) => {
-        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-      },
-      saveFile: async () => ({ cancelled: true }),
-      showNotification: async () => {},
-      setBadgeIcon: async () => {},
-      newWindow: async () => {},
-      toggleDevTools: async () => {},
-      unlockDevTools: async () => {},
-      getWindowFrameState: async () => false,
-      windowIsMaximized: async () => false,
-      windowMinimize: async () => {},
-      windowMaximize: async () => {},
-      windowClose: async () => {},
-      startAuthFlow: async () => {},
-      onAuthSuccess: () => () => {},
-    };
-
-    // Provide no-op electronTRPC to avoid hard crash from ipcLink global check in older bundles.
-    if (!globalThis.electronTRPC) {
-      globalThis.electronTRPC = {
-        onMessage: function () { return function () {}; },
-        sendMessage: function () {},
-      };
-    }
-  })();
-  </script>`
-}
-
-function readFullWebIndexHtml(rendererOutDir: string): string | null {
-  const indexPath = path.join(rendererOutDir, "index.html")
-  if (!existsSync(indexPath)) return null
-  const raw = readFileSync(indexPath, "utf8")
-  const headInjection = `<head>\n  <base href="/web/full/" />\n  ${getWebDesktopApiShim()}\n`
-  return raw
-    .replace("<head>", headInjection)
-    .replace("</head>", "</head>")
-}
-
-function resolveStaticFileUnder(baseDir: string, requestPath: string): string | null {
-  const normalized = requestPath.replace(/^\/+/, "")
-  const resolved = path.resolve(baseDir, normalized)
-  const baseResolved = path.resolve(baseDir)
-  if (!resolved.startsWith(baseResolved)) return null
-  if (!existsSync(resolved)) return null
-  return resolved
-}
-
 type CoreStreamErrorCode =
   | "FIRST_EVENT_TIMEOUT"
   | "ENV_BLOCKED"
@@ -363,37 +268,45 @@ function createHarveyServer() {
   const useCoreService = process.env.USE_CORE_SERVICE === "true"
   const defaultModel = process.env.HARVEY_DEFAULT_MODEL || "glm-5"
   const coreService = getCoreService()
-  const appRouter = createAppRouter(() => null)
-  const trpcCaller = appRouter.createCaller({
-    getWindow: () => null,
-  })
-  const trpcHandler = createHTTPHandler({
-    basePath: "/api/trpc/",
-    router: appRouter,
-    transformer: superjson,
-    responseMeta({ type }) {
-      if (type === "subscription") {
-        return {
-          headers: {
-            "cache-control": "no-cache",
-            connection: "keep-alive",
-            "x-accel-buffering": "no",
-          },
+  let trpcHandler: ((req: http.IncomingMessage, res: http.ServerResponse) => Promise<void> | void) | null = null
+
+  const getTrpcHandler = async (): Promise<
+    (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void> | void
+  > => {
+    if (trpcHandler) return trpcHandler
+    const appRouter = createCoreAppRouter(() => null)
+    trpcHandler = createHTTPHandler({
+      basePath: "/api/trpc/",
+      router: appRouter,
+      transformer: superjson,
+      responseMeta({ type }) {
+        if (type === "subscription") {
+          return {
+            headers: {
+              "cache-control": "no-cache",
+              connection: "keep-alive",
+              "x-accel-buffering": "no",
+            },
+          }
         }
-      }
-      return {}
-    },
-    createContext: () => ({
-      getWindow: () => null,
-    }),
-  })
+        return {}
+      },
+      createContext: () => ({
+        getWindow: () => null,
+      }),
+    }) as any
+    return trpcHandler!
+  }
 
-  return http.createServer(async (req, res) => {
-    const method = req.method || "GET"
-    const requestUrl = new URL(req.url || "/", "http://localhost")
+  return http.createServer((req, res) => {
+    void (async () => {
+      const method = req.method || "GET"
+      let requestUrl: URL
 
-    try {
-      if (requestUrl.pathname === "/web") {
+      try {
+        requestUrl = new URL(req.url || "/", "http://localhost")
+
+        if (requestUrl.pathname === "/web") {
         res.setHeader("cache-control", "no-store")
         return writeHtml(res, getWebAppHtml(useCoreService, defaultModel))
       }
@@ -406,26 +319,6 @@ function createHarveyServer() {
       if (requestUrl.pathname === "/web/full/") {
         res.setHeader("cache-control", "no-store")
         return writeHtml(res, getWebAppHtml(useCoreService, defaultModel))
-      }
-
-      if (
-        requestUrl.pathname.startsWith("/web/assets/") ||
-        requestUrl.pathname === "/sound.mp3"
-      ) {
-        const rendererOutDir = path.resolve(process.cwd(), "out/renderer")
-        const relativePath = requestUrl.pathname.startsWith("/web/assets/")
-          ? requestUrl.pathname.replace("/web/", "")
-          : requestUrl.pathname.replace(/^\//, "")
-        const filePath = resolveStaticFileUnder(rendererOutDir, relativePath)
-        if (!filePath) {
-          return writeJson(res, 404, { error: { message: "Not found" } })
-        }
-        const contentType = getContentType(filePath)
-        res.statusCode = 200
-        res.setHeader("content-type", contentType)
-        res.setHeader("cache-control", "public, max-age=300")
-        res.end(readFileSync(filePath))
-        return
       }
 
       if (requestUrl.pathname === "/web/app.js") {
@@ -446,7 +339,8 @@ function createHarveyServer() {
       }
 
       if (requestUrl.pathname.startsWith("/api/trpc")) {
-        return trpcHandler(req, res)
+        const handler = await getTrpcHandler()
+        return handler(req, res)
       }
 
       if (useCoreService && method === "GET" && requestUrl.pathname === "/core/capabilities") {
@@ -487,7 +381,10 @@ function createHarveyServer() {
 
       if (useCoreService && method === "GET" && requestUrl.pathname === "/core/org/overview") {
         try {
-          const overview = await trpcCaller.harvey.getOverview()
+          if (!DEVKIT_USER_ID) {
+            return writeJson(res, 500, { success: false, error: { message: "HARVEY_DEVKIT_USER_ID is required" } })
+          }
+          const overview = await getOrgOverviewFromDevKit(DEVKIT_USER_ID)
           return writeJson(res, 200, { success: true, data: overview })
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
@@ -497,9 +394,13 @@ function createHarveyServer() {
 
       if (useCoreService && method === "GET" && requestUrl.pathname === "/core/org/history") {
         try {
+          if (!DEVKIT_USER_ID) {
+            return writeJson(res, 500, { success: false, error: { message: "HARVEY_DEVKIT_USER_ID is required" } })
+          }
           const page = Number(requestUrl.searchParams.get("page") || 1)
           const limit = Number(requestUrl.searchParams.get("limit") || 20)
-          const history = await trpcCaller.harvey.getCreditHistory({
+          const history = await getOrgHistoryFromDevKit({
+            userId: DEVKIT_USER_ID,
             page: Number.isFinite(page) ? page : 1,
             limit: Number.isFinite(limit) ? limit : 20,
           })
@@ -512,11 +413,15 @@ function createHarveyServer() {
 
       if (useCoreService && method === "POST" && requestUrl.pathname === "/core/org/switch") {
         try {
+          if (!DEVKIT_USER_ID) {
+            return writeJson(res, 500, { success: false, error: { message: "HARVEY_DEVKIT_USER_ID is required" } })
+          }
           const body = await readJsonBody(req)
           if (!body?.organizationId) {
             return writeJson(res, 400, { error: { message: "organizationId is required" } })
           }
-          const result = await trpcCaller.harvey.switchOrganization({
+          const result = await switchOrgFromDevKit({
+            userId: DEVKIT_USER_ID,
             organizationId: String(body.organizationId),
           })
           return writeJson(res, 200, { success: true, data: result })
@@ -822,7 +727,7 @@ function createHarveyServer() {
         sub = observable.subscribe({
           next: (chunk: any) => {
             if (streamEnded) return
-            const mapped = mapClaudeChunkToStreamEvent(chunk) as Record<string, unknown>
+            const mapped = mapClaudeChunkToStreamEvent(chunk) as unknown as Record<string, unknown>
 
             if (
               mapped.type === "content" ||
@@ -915,6 +820,317 @@ function createHarveyServer() {
         }
         const result = await getSessionMessages(subChatId)
         return writeJson(res, 200, result)
+      }
+
+      const projectFsListMatch = requestUrl.pathname.match(/^\/v1\/projects\/([^/]+)\/fs\/list$/)
+      if (method === "GET" && projectFsListMatch) {
+        const auth = await applyHarveySdkGuards({ headers: req.headers })
+        const projectId = decodeURIComponent(projectFsListMatch[1] || "")
+        const project = await resolveProjectForUser({
+          projectId,
+          userId: auth.userId,
+          expectedOrgId: auth.tenantId,
+        })
+        await getMemberRole({ organizationId: project.organizationId, userId: auth.userId })
+
+        const relativePath = requestUrl.searchParams.get("path") || "."
+        const entries = await listProjectDirectory({
+          projectRoot: project.serverPath,
+          relativePath,
+        })
+        return writeJson(res, 200, {
+          projectId: project.id,
+          path: relativePath,
+          entries,
+        })
+      }
+
+      const projectFsReadMatch = requestUrl.pathname.match(/^\/v1\/projects\/([^/]+)\/fs\/read$/)
+      if (method === "GET" && projectFsReadMatch) {
+        const auth = await applyHarveySdkGuards({ headers: req.headers })
+        const projectId = decodeURIComponent(projectFsReadMatch[1] || "")
+        const project = await resolveProjectForUser({
+          projectId,
+          userId: auth.userId,
+          expectedOrgId: auth.tenantId,
+        })
+        await getMemberRole({ organizationId: project.organizationId, userId: auth.userId })
+
+        const relativePath = requestUrl.searchParams.get("path")
+        if (!relativePath) {
+          return writeJson(res, 400, { error: { message: "path is required" } })
+        }
+        const file = await readProjectFile({
+          projectRoot: project.serverPath,
+          relativePath,
+        })
+        return writeJson(res, 200, {
+          projectId: project.id,
+          path: relativePath,
+          content: file.content,
+        })
+      }
+
+      const projectFsWriteMatch = requestUrl.pathname.match(/^\/v1\/projects\/([^/]+)\/fs\/write$/)
+      if (method === "POST" && projectFsWriteMatch) {
+        const auth = await applyHarveySdkGuards({ headers: req.headers })
+        const projectId = decodeURIComponent(projectFsWriteMatch[1] || "")
+        const project = await resolveProjectForUser({
+          projectId,
+          userId: auth.userId,
+          expectedOrgId: auth.tenantId,
+        })
+        const role = await getMemberRole({
+          organizationId: project.organizationId,
+          userId: auth.userId,
+        })
+        if (!canWriteByRole(role)) {
+          return writeJson(res, 403, { error: { message: "write forbidden for viewer role" } })
+        }
+
+        const body = await readJsonBody(req)
+        if (!body?.path || typeof body.path !== "string") {
+          return writeJson(res, 400, { error: { message: "path is required" } })
+        }
+        if (typeof body.content !== "string") {
+          return writeJson(res, 400, { error: { message: "content must be a string" } })
+        }
+
+        const result = await writeProjectFile({
+          projectRoot: project.serverPath,
+          relativePath: body.path,
+          content: body.content,
+        })
+        return writeJson(res, 200, {
+          projectId: project.id,
+          path: body.path,
+          resolvedPath: result.path,
+          ok: true,
+        })
+      }
+
+      const projectExecMatch = requestUrl.pathname.match(/^\/v1\/projects\/([^/]+)\/exec$/)
+      if (method === "POST" && projectExecMatch) {
+        const auth = await applyHarveySdkGuards({ headers: req.headers })
+        const projectId = decodeURIComponent(projectExecMatch[1] || "")
+        const project = await resolveProjectForUser({
+          projectId,
+          userId: auth.userId,
+          expectedOrgId: auth.tenantId,
+        })
+        const role = await getMemberRole({
+          organizationId: project.organizationId,
+          userId: auth.userId,
+        })
+        if (!canWriteByRole(role)) {
+          return writeJson(res, 403, { error: { message: "exec forbidden for viewer role" } })
+        }
+
+        const body = await readJsonBody(req)
+        const result = await execInProject({
+          projectRoot: project.serverPath,
+          command: String(body?.command || ""),
+          args: Array.isArray(body?.args) ? body.args.map(String) : [],
+          cwd: typeof body?.cwd === "string" ? body.cwd : ".",
+          timeoutMs: Number(body?.timeoutMs || 60_000),
+          maxOutputBytes: Number(body?.maxOutputBytes || 1024 * 1024),
+        })
+        return writeJson(res, 200, {
+          projectId: project.id,
+          ...result,
+        })
+      }
+
+      const projectChatCompletionsMatch = requestUrl.pathname.match(
+        /^\/v1\/projects\/([^/]+)\/chat\/completions$/,
+      )
+      if (method === "POST" && projectChatCompletionsMatch) {
+        const auth = await applyHarveySdkGuards({ headers: req.headers })
+        const projectId = decodeURIComponent(projectChatCompletionsMatch[1] || "")
+        const project = await resolveProjectForUser({
+          projectId,
+          userId: auth.userId,
+          expectedOrgId: auth.tenantId,
+        })
+        const role = await getMemberRole({
+          organizationId: project.organizationId,
+          userId: auth.userId,
+        })
+        if (!canWriteByRole(role)) {
+          return writeJson(res, 403, { error: { message: "chat forbidden for viewer role" } })
+        }
+
+        const body = await readJsonBody(req)
+        const creditScene = body?.metadata?.credit_scene || "ai_agent_session"
+        const creditsToConsume = Number(body?.metadata?.credits || 1)
+
+        const model = body.model || defaultModel
+        const stream = body.stream === true
+
+        const parsed = await parseChatCompletionsInput(body.messages || [])
+        const session = await resolveSessionFromRequest({
+          chatId: body.metadata?.chat_id,
+          subChatId: body.metadata?.sub_chat_id,
+          sessionId: body.metadata?.session_id,
+          workspacePath: project.serverPath,
+          mode: body.metadata?.mode || "agent",
+        })
+
+        try {
+          await ensureCredits(auth.userId)
+        } catch (error: any) {
+          if (error?.code === 402) {
+            return writeJson(res, 402, { error: { message: "Insufficient credits" } })
+          }
+          throw error
+        }
+
+        const observable: any = await startClaudeStream({
+          chatId: session.chatId,
+          subChatId: session.subChatId,
+          prompt: parsed.prompt,
+          cwd: session.cwd,
+          mode: session.mode,
+          sessionId: session.sessionId,
+          model,
+          images: parsed.images,
+        })
+
+        const completionId = `chatcmpl_${crypto.randomUUID()}`
+
+        if (stream) {
+          res.statusCode = 200
+          res.setHeader("content-type", "text/event-stream")
+          res.setHeader("cache-control", "no-cache")
+          res.setHeader("connection", "keep-alive")
+
+          let sentRole = false
+          let consumed = false
+          let metadata: Record<string, unknown> = {
+            chat_id: session.chatId,
+            sub_chat_id: session.subChatId,
+            tenant_id: auth.tenantId,
+            user_id: auth.userId,
+            project_id: project.id,
+          }
+
+          const sub = observable.subscribe({
+            next: (chunk: any) => {
+              if (!sentRole) {
+                writeSse(res, {
+                  id: completionId,
+                  object: "chat.completion.chunk",
+                  created: Math.floor(Date.now() / 1000),
+                  model,
+                  choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }],
+                })
+                sentRole = true
+              }
+
+              if (chunk?.type === "text-delta" && chunk.delta) {
+                writeSse(res, buildChatChunk({ id: completionId, model, delta: chunk.delta }))
+              }
+
+              if (chunk?.type === "ask-user-question") {
+                metadata = {
+                  ...metadata,
+                  ask_user_question: {
+                    tool_use_id: chunk.toolUseId,
+                    questions: chunk.questions,
+                  },
+                }
+              }
+
+              if (chunk?.type === "finish" || chunk?.type === "error") {
+                if (!consumed && chunk?.type === "finish") {
+                  consumed = true
+                  void consumeCredits({
+                    userId: auth.userId,
+                    credits: creditsToConsume,
+                    scene: creditScene,
+                    organizationId: auth.tenantId,
+                    metadata: {
+                      chat_id: session.chatId,
+                      sub_chat_id: session.subChatId,
+                      project_id: project.id,
+                    },
+                  })
+                }
+                writeSse(res, {
+                  ...buildChatChunk({ id: completionId, model, finishReason: "stop" }),
+                  harvey_metadata: metadata,
+                })
+                res.write("data: [DONE]\\n\\n")
+                res.end()
+                sub.unsubscribe()
+              }
+            },
+            error: (error: Error) => {
+              writeSse(res, {
+                error: {
+                  message: error.message,
+                  type: "server_error",
+                  code: "harvey_stream_error",
+                },
+              })
+              res.write("data: [DONE]\\n\\n")
+              res.end()
+            },
+          })
+
+          req.on("close", () => {
+            try {
+              sub.unsubscribe()
+            } catch {
+              // no-op
+            }
+          })
+
+          return
+        }
+
+        const textParts: string[] = []
+        await new Promise<void>((resolve, reject) => {
+          const sub = observable.subscribe({
+            next: (chunk: any) => {
+              if (chunk?.type === "text-delta" && chunk.delta) {
+                textParts.push(chunk.delta)
+              }
+              if (chunk?.type === "finish") {
+                sub.unsubscribe()
+                resolve()
+              }
+              if (chunk?.type === "error") {
+                sub.unsubscribe()
+                reject(new Error(chunk.errorText || "Claude stream error"))
+              }
+            },
+            error: reject,
+          })
+        })
+
+        const payload = buildChatCompletion(completionId, model, textParts.join(""))
+        await consumeCredits({
+          userId: auth.userId,
+          credits: creditsToConsume,
+          scene: creditScene,
+          organizationId: auth.tenantId,
+          metadata: {
+            chat_id: session.chatId,
+            sub_chat_id: session.subChatId,
+            project_id: project.id,
+          },
+        })
+        return writeJson(res, 200, {
+          ...payload,
+          harvey_metadata: {
+            chat_id: session.chatId,
+            sub_chat_id: session.subChatId,
+            tenant_id: auth.tenantId,
+            user_id: auth.userId,
+            project_id: project.id,
+          },
+        })
       }
 
       if (method === "POST" && requestUrl.pathname === "/v1/chat/completions") {
@@ -1247,17 +1463,21 @@ function createHarveyServer() {
         })
       }
 
-      writeJson(res, 404, { error: { message: "Not found" } })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown error"
-      writeJson(res, 500, {
-        error: {
-          message,
-          type: "server_error",
-          code: "harvey_internal_error",
-        },
-      })
-    }
+        writeJson(res, 404, { error: { message: "Not found" } })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unknown error"
+        console.error("[Harvey API] request failed:", error)
+        if (!res.writableEnded) {
+          writeJson(res, 500, {
+            error: {
+              message,
+              type: "server_error",
+              code: "harvey_internal_error",
+            },
+          })
+        }
+      }
+    })()
   })
 }
 

@@ -1,19 +1,36 @@
 import Database from "better-sqlite3"
 import { drizzle } from "drizzle-orm/better-sqlite3"
 import { migrate } from "drizzle-orm/better-sqlite3/migrator"
-import { app } from "electron"
+import { createRequire } from "node:module"
 import { join } from "path"
 import { existsSync, mkdirSync } from "fs"
+import { homedir } from "os"
 import * as schema from "./schema"
 
 let db: ReturnType<typeof drizzle<typeof schema>> | null = null
 let sqlite: Database.Database | null = null
+const requireElectron = createRequire(import.meta.url)
+
+function getElectronApp():
+  | { getPath: (name: string) => string; isPackaged?: boolean }
+  | null {
+  try {
+    const electron = requireElectron("electron") as {
+      app?: { getPath: (name: string) => string; isPackaged?: boolean }
+    }
+    return electron.app ?? null
+  } catch {
+    return null
+  }
+}
 
 /**
  * Get the database path in the app's user data directory
  */
 function getDatabasePath(): string {
-  const userDataPath = app.getPath("userData")
+  const electronApp = getElectronApp()
+  const userDataPath =
+    electronApp?.getPath("userData") ?? join(homedir(), "Library/Application Support/Agents Dev")
   const dataDir = join(userDataPath, "data")
 
   // Ensure data directory exists
@@ -29,7 +46,8 @@ function getDatabasePath(): string {
  * Handles both development and production (packaged) environments
  */
 function getMigrationsPath(): string {
-  if (app.isPackaged) {
+  const electronApp = getElectronApp()
+  if (electronApp?.isPackaged) {
     // Production: migrations bundled in resources
     return join(process.resourcesPath, "migrations")
   }

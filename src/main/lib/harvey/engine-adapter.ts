@@ -1,10 +1,10 @@
 import path from "node:path"
-import { createAppRouter } from "../trpc/routers"
+import { createCoreAppRouter } from "../trpc/routers/core"
 
 export type HarveyMode = "plan" | "agent"
 
-function createCaller() {
-  const appRouter = createAppRouter(() => null)
+async function createCaller() {
+  const appRouter = createCoreAppRouter(() => null)
   return appRouter.createCaller({
     getWindow: () => null,
   })
@@ -15,7 +15,7 @@ export async function ensureSessionForWorkspace(input: {
   mode?: HarveyMode
   initialMessage?: string
 }) {
-  const caller = createCaller()
+  const caller = await createCaller()
   const mode = input.mode ?? "agent"
 
   const project = await caller.projects.create({
@@ -43,7 +43,7 @@ export async function ensureSessionForWorkspace(input: {
 }
 
 export async function getSessionMessages(subChatId: string) {
-  const caller = createCaller()
+  const caller = await createCaller()
   const result = await caller.chats.getSubChat({ id: subChatId })
   if (!result) return { messages: [], sessionId: null }
 
@@ -64,11 +64,11 @@ export async function getSessionMessages(subChatId: string) {
 }
 
 export async function cancelSession(subChatId: string) {
-  const caller = createCaller()
+  const caller = await createCaller()
   return caller.claude.cancel({ subChatId })
 }
 
-export function startClaudeStream(input: {
+export async function startClaudeStream(input: {
   subChatId: string
   chatId: string
   prompt: string
@@ -82,7 +82,7 @@ export function startClaudeStream(input: {
     filename?: string
   }>
 }) {
-  const appRouter = createAppRouter(() => null)
+  const appRouter = createCoreAppRouter(() => null)
   const caller = appRouter.createCaller({ getWindow: () => null })
 
   return caller.claude.chat({

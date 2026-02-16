@@ -1,7 +1,7 @@
 import {
   createTRPCProxyClient,
   httpSubscriptionLink,
-  httpBatchLink,
+  httpLink,
   splitLink,
   type TRPCLink,
 } from "@trpc/client"
@@ -11,7 +11,17 @@ import type { AppRouter } from "../../main/lib/trpc/routers"
 import { isDesktopApp } from "./utils/platform"
 
 function getWebTrpcUrl(): string {
-  return import.meta.env.VITE_TRPC_URL || "/api/trpc"
+  const explicit = import.meta.env.VITE_TRPC_URL
+  if (explicit && explicit.trim().length > 0) {
+    return explicit
+  }
+  // Web debug mode uses Vite proxy `/api/trpc` -> `localhost:8787`.
+  if (!isDesktopApp()) {
+    const fallback = "/api/trpc"
+    console.warn(`[TRPC] VITE_TRPC_URL is not set, fallback to ${fallback}`)
+    return fallback
+  }
+  return "/api/trpc"
 }
 
 function useCoreServiceTransport(): boolean {
@@ -47,6 +57,7 @@ export function createRuntimeLinks(): TRPCLink<AppRouter>[] {
         },
       }),
       false: httpBatchLink({
+      false: httpLink({
         url: getWebTrpcUrl(),
         transformer: superjson,
         fetch: webFetch,
