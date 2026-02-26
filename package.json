@@ -48,6 +48,13 @@
     "logs:web:follow": "./scripts/watch-web-dev-logs.sh --since 200 --follow",
     "test:web-login-smoke": "NO_PROXY='*' no_proxy='*' node scripts/web-login-smoke.mjs",
     "ts:check": "tsc -p tsconfig.check.json --noEmit",
+    "lint:arch": "bun scripts/lint-architecture.ts",
+    "lint:boundaries": "bun scripts/lint-boundaries.ts",
+    "lint:taste": "bun scripts/lint-taste.ts",
+    "lint:all": "bun run lint:arch && bun run lint:boundaries && bun run lint:taste",
+    "lint:fix-report": "bun scripts/lint-taste.ts --fix-report",
+    "gc:scan": "bun scripts/gc-scan.ts",
+    "gc:report": "bun scripts/gc-scan.ts --report-only",
     "postinstall": "node -e \"if(!process.env.VERCEL){require('child_process').execSync('electron-rebuild -f -w better-sqlite3,node-pty',{stdio:'inherit'})}\""
   },
   "dependencies": {

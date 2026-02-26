@@ -116,6 +116,64 @@ function getLaunchDirectorySafe(): string | null {
   }
 }
 
+function getSingleWebWorkspacePath(): string | null {
+  return (
+    process.env.HARVEY_WEB_WORKSPACE_PATH ||
+    process.env.HARVEY_WORKSPACE_PATH ||
+    null
+  )
+}
+
+function shouldForceSingleWebRepo(): boolean {
+  if (process.env.HARVEY_API_ONLY !== "1") return false
+  if (process.env.HARVEY_WEB_SINGLE_REPO === "false") return false
+  return Boolean(getSingleWebWorkspacePath())
+}
+
+async function ensureProjectForPath(folderPath: string) {
+  if (!existsSync(folderPath)) return null
+
+  const folderName = basename(folderPath)
+  await enforceWorkspaceClaim(folderPath, folderName)
+
+  const gitInfo = await getGitRemoteInfo(folderPath)
+  const db = getDatabase()
+
+  const existing = db
+    .select()
+    .from(projects)
+    .where(eq(projects.path, folderPath))
+    .get()
+
+  if (existing) {
+    return db
+      .update(projects)
+      .set({
+        updatedAt: new Date(),
+        gitRemoteUrl: gitInfo.remoteUrl,
+        gitProvider: gitInfo.provider,
+        gitOwner: gitInfo.owner,
+        gitRepo: gitInfo.repo,
+      })
+      .where(eq(projects.id, existing.id))
+      .returning()
+      .get()
+  }
+
+  return db
+    .insert(projects)
+    .values({
+      name: folderName,
+      path: folderPath,
+      gitRemoteUrl: gitInfo.remoteUrl,
+      gitProvider: gitInfo.provider,
+      gitOwner: gitInfo.owner,
+      gitRepo: gitInfo.repo,
+    })
+    .returning()
+    .get()
+}
+
 async function enforceWorkspaceClaim(workspacePath: string, workspaceName?: string) {
   try {
     await claimWorkspaceQuota({
@@ -162,6 +220,11 @@ export const projectsRouter = router({
    * List all projects
    */
   list: publicProcedure.query(() => {
+    if (shouldForceSingleWebRepo()) {
+      const singlePath = getSingleWebWorkspacePath()
+      if (!singlePath) return []
+      return ensureProjectForPath(singlePath).then((project) => (project ? [project] : []))
+    }
     const db = getDatabase()
     return db.select().from(projects).orderBy(desc(projects.updatedAt)).all()
   }),
@@ -180,6 +243,11 @@ export const projectsRouter = router({
    * Open folder picker and create project
    */
   openFolder: publicProcedure.mutation(async ({ ctx }) => {
+    if (shouldForceSingleWebRepo()) {
+      const singlePath = getSingleWebWorkspacePath()
+      if (!singlePath) return null
+      return ensureProjectForPath(singlePath)
+    }
     const window = getRequestWindow(ctx)
 
     // Ensure window is focused before showing dialog when available

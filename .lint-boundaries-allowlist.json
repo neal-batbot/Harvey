@@ -1,0 +1,19 @@
+{
+  "BND-001": [
+    "src/main/lib/trpc/routers/projects.ts:102",
+    "src/main/lib/trpc/routers/claude.ts:351",
+    "src/main/lib/trpc/routers/claude.ts:356",
+    "src/main/lib/trpc/routers/claude.ts:357",
+    "src/main/lib/trpc/routers/claude.ts:1221",
+    "src/main/lib/trpc/routers/claude.ts:1225",
+    "src/main/lib/trpc/routers/claude.ts:1229",
+    "src/main/lib/trpc/routers/claude.ts:1361",
+    "src/main/lib/trpc/routers/claude.ts:1364",
+    "src/main/lib/trpc/routers/claude.ts:1366",
+    "src/main/lib/trpc/routers/claude.ts:1680",
+    "src/main/lib/trpc/routers/claude.ts:1736",
+    "src/main/lib/trpc/routers/claude.ts:1805",
+    "src/main/lib/trpc/routers/claude.ts:1878",
+    "src/main/lib/trpc/routers/claude.ts:1929"
+  ]
+}

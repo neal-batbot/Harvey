@@ -473,8 +473,14 @@ export const ChatInputArea = memo(function ChatInputArea({
     const model = availableModels.models.find((m) => m.id === lastSelectedModelId)
     if (model && model.id !== selectedModel.id) {
       setSelectedModel(model)
+      return
     }
-  }, [lastSelectedModelId])
+    if (!model && availableModels.models.length > 0) {
+      const fallback = availableModels.models[0]
+      setSelectedModel(fallback)
+      setLastSelectedModelId(fallback.id)
+    }
+  }, [lastSelectedModelId, availableModels.models, selectedModel.id, setLastSelectedModelId])
 
   const customClaudeConfig = useAtomValue(customClaudeConfigAtom)
   const normalizedCustomClaudeConfig =

@@ -211,9 +211,12 @@ export const lastSelectedAgentIdAtom = atomWithStorage<string>(
   { getOnInit: true },
 )
 
+const DEFAULT_MODEL_ID =
+  (import.meta.env.VITE_HARVEY_DEFAULT_MODEL as string | undefined) || "opus"
+
 export const lastSelectedModelIdAtom = atomWithStorage<string>(
   "agents:lastSelectedModelId",
-  "opus",
+  DEFAULT_MODEL_ID,
   undefined,
   { getOnInit: true },
 )

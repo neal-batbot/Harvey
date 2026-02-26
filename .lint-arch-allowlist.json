@@ -1,0 +1,6 @@
+{
+  "ARCH-003": [
+    "packages/core-service/src/index.ts:6",
+    "packages/core-service/src/index.ts:12"
+  ]
+}

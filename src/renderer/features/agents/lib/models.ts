@@ -7,6 +7,7 @@ export type ClaudeModelOption = {
 }
 
 export const CLAUDE_MODELS: ClaudeModelOption[] = [
+  { id: "glm-4.7", name: "GLM", version: "4.7", provider: "dashscope" },
   { id: "opus", name: "Opus", version: "4.6", provider: "anthropic" },
   { id: "sonnet", name: "Sonnet", version: "4.5", provider: "anthropic" },
   { id: "haiku", name: "Haiku", version: "4.5", provider: "anthropic" },

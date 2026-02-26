@@ -430,9 +430,13 @@ function createHarveyServer() {
 
         const selectedModel = body.model || defaultModel
         const anthropicBaseUrl = process.env.ANTHROPIC_BASE_URL || ""
+        const baseUrlLower = anthropicBaseUrl.toLowerCase()
+        const isZhipuCompatible =
+          baseUrlLower.includes("open.bigmodel.cn") ||
+          baseUrlLower.includes("coding.dashscope.aliyuncs.com")
         const shouldUseDirectZhipuStream =
           process.env.HARVEY_ZHIPU_DIRECT !== "false" &&
-          anthropicBaseUrl.includes("open.bigmodel.cn") &&
+          isZhipuCompatible &&
           String(selectedModel).toLowerCase().includes("glm")
 
         if (shouldUseDirectZhipuStream) {

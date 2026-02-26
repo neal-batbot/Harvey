@@ -249,6 +249,8 @@ export function NewChatForm({
   const [selectedDraftId, setSelectedDraftId] = useAtom(selectedDraftIdAtom)
   const [sidebarOpen, setSidebarOpen] = useAtom(agentsSidebarOpenAtom)
   const isWebMode = !isDesktopApp()
+  const webLoginGateEnabled =
+    (import.meta.env.VITE_HARVEY_WEB_LOGIN_GATE ?? "true") !== "false"
   const backendUrl = useMemo(
     () =>
       ((import.meta.env.VITE_HARVEY_BACKEND_URL as string | undefined)?.replace(
@@ -384,8 +386,14 @@ export function NewChatForm({
     const model = availableModels.models.find((m) => m.id === lastSelectedModelId)
     if (model && model.id !== selectedModel.id) {
       setSelectedModel(model)
+      return
     }
-  }, [lastSelectedModelId])
+    if (!model && availableModels.models.length > 0) {
+      const fallback = availableModels.models[0]
+      setSelectedModel(fallback)
+      setLastSelectedModelId(fallback.id)
+    }
+  }, [lastSelectedModelId, availableModels.models, selectedModel.id, setLastSelectedModelId])
 
   // Determine current Ollama model (selected or recommended)
   const currentOllamaModel = selectedOllamaModel || availableModels.recommendedModel || availableModels.ollamaModels[0]
@@ -1049,7 +1057,7 @@ export function NewChatForm({
   })
 
   const ensureWebAuthenticated = useCallback(async () => {
-    if (!isWebMode) {
+    if (!isWebMode || !webLoginGateEnabled) {
       return true
     }
     try {
@@ -1069,7 +1077,7 @@ export function NewChatForm({
       toast.error("无法验证登录状态，请先确认 3000 服务可用。")
       return false
     }
-  }, [isWebMode, backendUrl])
+  }, [isWebMode, webLoginGateEnabled, backendUrl])
 
   const handleOpenFolder = async () => {
     const canContinue = await ensureWebAuthenticated()

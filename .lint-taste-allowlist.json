@@ -1,0 +1,42 @@
+{
+  "TASTE-001": [
+    "src/renderer/features/sidebar/agents-subchats-sidebar.tsx",
+    "src/renderer/features/sidebar/agents-sidebar.tsx",
+    "src/renderer/features/changes/changes-view.tsx",
+    "src/renderer/features/agents/ui/agent-diff-view.tsx",
+    "src/renderer/features/agents/ui/sub-chat-selector.tsx",
+    "src/renderer/features/agents/ui/agent-task-tools.tsx",
+    "src/renderer/features/agents/ui/agents-content.tsx",
+    "src/renderer/features/agents/atoms/index.ts",
+    "src/renderer/features/agents/stores/message-store.ts",
+    "src/renderer/features/agents/mentions/agents-file-mention.tsx",
+    "src/renderer/features/agents/mentions/agents-mentions-editor.tsx",
+    "src/renderer/features/agents/main/new-chat-form.tsx",
+    "src/renderer/features/agents/main/active-chat.tsx",
+    "src/renderer/features/agents/main/chat-input-area.tsx",
+    "src/renderer/features/agents/main/messages-list.tsx",
+    "src/renderer/components/ui/canvas-icons.tsx",
+    "src/renderer/components/ui/icons.tsx",
+    "src/renderer/icons/index.tsx",
+    "src/renderer/icons/framework-icons.tsx",
+    "src/renderer/lib/themes/cursor-themes.ts",
+    "src/main/lib/harvey/web-playground.ts",
+    "src/main/lib/harvey/openai-api.ts",
+    "src/main/lib/trpc/routers/chats.ts",
+    "src/main/lib/trpc/routers/claude.ts",
+    "src/main/lib/git/worktree.ts",
+    "src/main/index.ts"
+  ],
+  "TASTE-002": [
+    "src/renderer/features/agents/ui/agents-content.tsx"
+  ],
+  "TASTE-003": [
+    "src/renderer/features/agents/main/active-chat.tsx",
+    "src/renderer/features/agents/ui/agents-content.tsx",
+    "src/renderer/features/sidebar/agents-subchats-sidebar.tsx",
+    "src/renderer/lib/mock-api.ts",
+    "src/renderer/features/agents/mentions/agents-file-mention.tsx",
+    "src/renderer/features/agents/ui/sub-chat-selector.tsx",
+    "src/renderer/features/agents/ui/agent-diff-view.tsx"
+  ]
+}
