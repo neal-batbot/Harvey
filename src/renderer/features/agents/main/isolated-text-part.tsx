@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useMemo, useEffect, useRef, useSyncExternalStore, useCallback } from "react"
+import { memo, useMemo, useEffect, useRef, useSyncExternalStore, useCallback, useState } from "react"
 import { useAtomValue } from "jotai"
 import { cn } from "../../../lib/utils"
 import { MemoizedMarkdown } from "../../../components/chat-markdown-renderer"
@@ -86,6 +86,53 @@ function useTextPart(messageId: string, partIndex: number): string {
   )
 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}
+
+function useThrottledStreamingText(text: string, isStreaming: boolean): string {
+  const THROTTLE_MS = 50
+  const [throttledText, setThrottledText] = useState(text)
+  const lastUpdateAtRef = useRef<number>(0)
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const latestTextRef = useRef(text)
+  latestTextRef.current = text
+
+  useEffect(() => {
+    if (!isStreaming) {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current)
+        timeoutRef.current = null
+      }
+      lastUpdateAtRef.current = performance.now()
+      setThrottledText(text)
+      return
+    }
+
+    const now = performance.now()
+    const elapsed = now - lastUpdateAtRef.current
+
+    if (elapsed >= THROTTLE_MS) {
+      lastUpdateAtRef.current = now
+      setThrottledText(text)
+      return
+    }
+
+    if (timeoutRef.current) return
+
+    timeoutRef.current = setTimeout(() => {
+      timeoutRef.current = null
+      lastUpdateAtRef.current = performance.now()
+      setThrottledText(latestTextRef.current)
+    }, THROTTLE_MS - elapsed)
+
+    return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current)
+        timeoutRef.current = null
+      }
+    }
+  }, [text, isStreaming])
+
+  return throttledText
 }
 
 // ============================================================================
@@ -230,6 +277,7 @@ export const IsolatedTextPart = memo(function IsolatedTextPart({
   // Use per-message streaming atom instead of global isStreamingAtom
   // This prevents re-renders of old messages when streaming status changes
   const isTextStreaming = useAtomValue(isMessageStreamingAtomFamily(messageId))
+  const displayText = useThrottledStreamingText(text, isTextStreaming)
 
   // Get search highlights for this text part
   const highlights = useSearchHighlight(messageId, partIndex, "text")
@@ -267,9 +315,9 @@ export const IsolatedTextPart = memo(function IsolatedTextPart({
         })
       }
     }
-  }, [searchQuery, currentMatchIndexInPart, isTextStreaming, text])
+  }, [searchQuery, currentMatchIndexInPart, isTextStreaming, displayText])
 
-  if (!text?.trim()) return null
+  if (!displayText?.trim()) return null
 
   return (
     <div
@@ -288,7 +336,7 @@ export const IsolatedTextPart = memo(function IsolatedTextPart({
       )}
       <div ref={contentRef}>
         <MemoizedMarkdown
-          content={text}
+          content={displayText}
           id={`${messageId}-${partIndex}`}
           size="sm"
         />

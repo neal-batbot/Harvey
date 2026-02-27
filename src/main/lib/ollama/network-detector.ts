@@ -43,34 +43,38 @@ export async function checkInternetConnection(): Promise<boolean> {
     'https://1.1.1.1', // Cloudflare DNS
   ]
 
-  for (const endpoint of endpoints) {
-    try {
-      const controller = new AbortController()
-      const timeoutId = setTimeout(() => controller.abort(), 2000)
+  const controllers = endpoints.map(() => new AbortController())
+  const timeoutIds = controllers.map((controller) =>
+    setTimeout(() => controller.abort(), 2000),
+  )
 
-      const response = await fetch(endpoint, {
-        method: 'HEAD',
-        signal: controller.signal,
-      })
+  try {
+    const winner = await Promise.any(
+      endpoints.map((endpoint, i) =>
+        fetch(endpoint, {
+          method: 'HEAD',
+          signal: controllers[i].signal,
+        }).then(() => endpoint),
+      ),
+    )
 
-      clearTimeout(timeoutId)
-
-      // If we get any response, internet is available
-      if (response.ok || response.status >= 400) {
-        cachedStatus = { online: true, lastCheck: now }
-        console.log(`[Network] Internet check: ONLINE (via ${endpoint})`)
-        return true
-      }
-    } catch (error) {
-      // Try next endpoint
-      continue
-    }
+    // If we get any response (any status), internet is available.
+    // Many endpoints respond with redirects (3xx) to HEAD requests, which still indicates connectivity.
+    cachedStatus = { online: true, lastCheck: now }
+    console.log(`[Network] Internet check: ONLINE (via ${winner})`)
+    return true
+  } catch {
+    // All endpoints failed - likely offline
+    cachedStatus = { online: false, lastCheck: now }
+    console.log('[Network] Internet check: OFFLINE (all endpoints failed)')
+    return false
+  } finally {
+    timeoutIds.forEach(clearTimeout)
+    // Abort any in-flight requests to avoid extra work after we know the answer.
+    controllers.forEach((c) => c.abort())
   }
 
-  // All endpoints failed - likely offline
-  cachedStatus = { online: false, lastCheck: now }
-  console.log('[Network] Internet check: OFFLINE (all endpoints failed)')
-  return false
+  // Unreachable
 }
 
 /**
