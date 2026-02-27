@@ -1521,17 +1521,29 @@ ${prompt}
             }
 
             // System prompt config - use preset for both Claude and Ollama
-            // If AGENTS.md exists, append its content to the system prompt
-            const systemPromptConfig = agentsMdContent
-              ? {
-                  type: "preset" as const,
-                  preset: "claude_code" as const,
-                  append: `\n\n# AGENTS.md\nThe following are the project's AGENTS.md instructions:\n\n${agentsMdContent}`,
-                }
-              : {
-                  type: "preset" as const,
-                  preset: "claude_code" as const,
-                }
+            // Optional append allows branding/identity overrides and AGENTS.md
+            const systemPromptAppendParts: string[] = []
+            const identityAppend = process.env.HARVEY_SYSTEM_PROMPT_APPEND
+            if (identityAppend) {
+              systemPromptAppendParts.push(identityAppend)
+            }
+            if (agentsMdContent) {
+              systemPromptAppendParts.push(
+                `# AGENTS.md\nThe following are the project's AGENTS.md instructions:\n\n${agentsMdContent}`,
+              )
+            }
+
+            const systemPromptConfig =
+              systemPromptAppendParts.length > 0
+                ? {
+                    type: "preset" as const,
+                    preset: "claude_code" as const,
+                    append: `\n\n${systemPromptAppendParts.join("\n\n")}`,
+                  }
+                : {
+                    type: "preset" as const,
+                    preset: "claude_code" as const,
+                  }
 
             const queryOptions = {
               prompt: finalQueryPrompt,
@@ -1846,6 +1858,39 @@ ${prompt}
                 abortController.abort()
               }, 20_000)
 
+              // Idle timeout: 如果 2 分钟内没有新 chunk（即使已经开始流式），也超时
+              let lastChunkTime = Date.now()
+              let idleTimeout: ReturnType<typeof setTimeout> | null = null
+              const IDLE_TIMEOUT_MS = 120_000 // 2 分钟
+              
+              const resetIdleTimeout = () => {
+                if (idleTimeout) clearTimeout(idleTimeout)
+                lastChunkTime = Date.now()
+                idleTimeout = setTimeout(() => {
+                  if (abortController.signal.aborted || streamTimedOut) return
+                  streamTimedOut = true
+                  const idleText = `No new stream chunk received in ${IDLE_TIMEOUT_MS / 1000}s (idle timeout). Possible tool hang or provider stall.`
+                  console.error(`[claude] ${idleText}`)
+                  logRuntime(
+                    `chat.timeout sub=${subId} stream=${streamId.slice(-8)} stage=idle_timeout`,
+                  )
+                  safeEmit({
+                    type: "error",
+                    errorText: idleText,
+                    debugInfo: {
+                      category: "IDLE_TIMEOUT",
+                      subChatId: input.subChatId,
+                      chatId: input.chatId,
+                    },
+                  } as unknown as UIMessageChunk)
+                  safeEmit({ type: "finish" } as unknown as UIMessageChunk)
+                  safeComplete()
+                  abortController.abort()
+                }, IDLE_TIMEOUT_MS)
+              }
+              
+              resetIdleTimeout() // 初始化
+
               // Plan mode: track ExitPlanMode to stop after plan is complete
               let exitPlanModeToolCallId: string | null = null
 
@@ -1871,7 +1916,11 @@ ${prompt}
                   messageCount++
                   if (!firstMessageReceived) {
                     if (firstChunkTimeout) clearTimeout(firstChunkTimeout)
+                    firstMessageReceived = true
                   }
+                  
+                  // 每收到一条消息，重置空闲超时
+                  resetIdleTimeout()
 
                   // Extra logging for Ollama to diagnose issues
                   if (isUsingOllama) {
@@ -2276,6 +2325,7 @@ ${prompt}
                 }
               } catch (streamError) {
                 if (firstChunkTimeout) clearTimeout(firstChunkTimeout)
+                if (idleTimeout) clearTimeout(idleTimeout)
                 // This catches errors during streaming (like process exit)
                 const err = streamError as Error
                 const stderrOutput = stderrLines.join("\n")
@@ -2438,6 +2488,7 @@ ${prompt}
                 return
               }
               if (firstChunkTimeout) clearTimeout(firstChunkTimeout)
+              if (idleTimeout) clearTimeout(idleTimeout)
 
               // Retry if policy violation detected (transient false positive)
               // Escalating delay: 3s first retry, 6s second retry

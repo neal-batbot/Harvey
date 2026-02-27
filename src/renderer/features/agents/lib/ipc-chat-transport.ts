@@ -220,8 +220,30 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
         const firstChunkTimer = setTimeout(() => {
           if (firstChunkReceived) return
           console.warn(`[SD] R:TIMEOUT sub=${subId} n=${chunkCount} last=${lastChunkType}`)
-          toast.error("前端未收到流式数据（SSE 可能未建立）。请查看 Network /api/trpc/claude.chat")
-        }, 15000)
+          toast.error("流式数据超时：20 秒内未收到首个响应。可能原因：后端未启动、网络故障或上游 API 无响应。", {
+            duration: 5000
+          })
+        }, 20000)
+        
+        // 空闲超时：若已开始但 2 分钟无新数据
+        let lastChunkTime = Date.now()
+        let idleTimer: ReturnType<typeof setTimeout> | null = null
+        const IDLE_TIMEOUT_MS = 120_000
+        
+        const resetIdleTimer = () => {
+          if (idleTimer) clearTimeout(idleTimer)
+          lastChunkTime = Date.now()
+          idleTimer = setTimeout(() => {
+            if (!firstChunkReceived) return // 首次超时已处理
+            console.warn(`[SD] R:IDLE_TIMEOUT sub=${subId} n=${chunkCount} last=${lastChunkType}`)
+            toast.error(`流式数据空闲超时：2 分钟内无新响应。可能卡在工具调用或模型长时间思考。`, {
+              duration: 5000
+            })
+            controller.close()
+          }, IDLE_TIMEOUT_MS)
+        }
+        
+        resetIdleTimer()
 
         const sub = trpcClient.claude.chat.subscribe(
           {
@@ -249,6 +271,7 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
               }
               chunkCount++
               lastChunkType = chunk.type
+              resetIdleTimer() // 每收到 chunk 都重置空闲超时
               const streamEvent = mapClaudeChunkToStreamEvent(chunk)
 
               // Handle AskUserQuestion - show question UI
@@ -480,6 +503,7 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
             },
             onError: (err: Error) => {
               clearTimeout(firstChunkTimer)
+              if (idleTimer) clearTimeout(idleTimer)
               console.log(`[SD] R:ERROR sub=${subId} n=${chunkCount} last=${lastChunkType} err=${err.message}`)
               // Track transport errors in Sentry
               Sentry.captureException(err, {
@@ -498,6 +522,7 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
             },
             onComplete: () => {
               clearTimeout(firstChunkTimer)
+              if (idleTimer) clearTimeout(idleTimer)
               console.log(`[SD] R:COMPLETE sub=${subId} n=${chunkCount} last=${lastChunkType}`)
               // Note: Don't clear pending questions here - let active-chat.tsx handle it
               // via the stream stop detection effect. Clearing here causes race conditions
@@ -514,6 +539,7 @@ export class IPCChatTransport implements ChatTransport<UIMessage> {
         // Handle abort
         options.abortSignal?.addEventListener("abort", () => {
           clearTimeout(firstChunkTimer)
+          if (idleTimer) clearTimeout(idleTimer)
           console.log(`[SD] R:ABORT sub=${subId} n=${chunkCount} last=${lastChunkType}`)
           sub.unsubscribe()
           // trpcClient.claude.cancel.mutate({ subChatId: this.config.subChatId })
